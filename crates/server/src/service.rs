@@ -1,13 +1,11 @@
 //! Keeps a current pulse in memory while anyone is asking for it.
 
-use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use community_pulse::{Pulse, compute};
-use futures_util::FutureExt;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
@@ -77,7 +75,7 @@ impl PulseService {
     pub fn start(source: HackerNews, baseline_path: PathBuf, schedule: Schedule) -> Self {
         let (status_sender, status) = watch::channel(Status::default());
         let (last_asked, asked) = watch::channel(Instant::now());
-        let baseline = BaselineStore::open(baseline_path);
+        let baseline = Arc::new(Mutex::new(BaselineStore::open(baseline_path)));
         tokio::spawn(keep_fresh(source, baseline, schedule, status_sender, asked));
         Self {
             status,
@@ -103,18 +101,13 @@ impl PulseService {
 
 async fn keep_fresh(
     source: HackerNews,
-    mut baseline: BaselineStore,
+    baseline: Arc<Mutex<BaselineStore>>,
     schedule: Schedule,
     status: watch::Sender<Status>,
     mut asked: watch::Receiver<Instant>,
 ) {
     loop {
-        // A panic counts as a failed refresh. It must not end the loop, or the
-        // last reading would be served as current forever.
-        let refreshed = AssertUnwindSafe(refresh(&source, &mut baseline))
-            .catch_unwind()
-            .await
-            .unwrap_or(None);
+        let refreshed = refresh(&source, &baseline).await;
         let wait = if refreshed.is_some() {
             schedule.after_success
         } else {
@@ -145,19 +138,29 @@ async fn keep_fresh(
     }
 }
 
-async fn refresh(source: &HackerNews, baseline: &mut BaselineStore) -> Option<Reading> {
+async fn refresh(source: &HackerNews, baseline: &Arc<Mutex<BaselineStore>>) -> Option<Reading> {
     let posts = source
         .top_stories(STORIES)
         .await
         .inspect_err(|error| tracing::error!(%error, "could not fetch stories"))
         .ok()?;
-    let captured_at = Utc::now();
-    let pulse = compute(&posts, &baseline.mentions());
-    baseline.update(&pulse.topics, captured_at);
-    tracing::info!(
-        posts = posts.len(),
-        topics = pulse.topics.len(),
-        "refreshed"
-    );
-    Some(Reading { pulse, captured_at })
+    let baseline = baseline.clone();
+    // Computing and writing to disk would hold up requests on this thread.
+    let analysis = tokio::task::spawn_blocking(move || {
+        let mut baseline = baseline.lock().unwrap_or_else(PoisonError::into_inner);
+        let captured_at = Utc::now();
+        let pulse = compute(&posts, &baseline.mentions());
+        baseline.update(&pulse.topics, captured_at);
+        tracing::info!(
+            posts = posts.len(),
+            topics = pulse.topics.len(),
+            "refreshed"
+        );
+        Reading { pulse, captured_at }
+    });
+    // A panic counts as a failed refresh.
+    analysis
+        .await
+        .inspect_err(|error| tracing::error!(%error, "could not analyse stories"))
+        .ok()
 }

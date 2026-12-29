@@ -96,17 +96,6 @@ pub struct Pulse {
     pub clusters: Vec<Cluster>,
 }
 
-/// Body of `GET /pulse/current`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct PulseResponse {
-    pub topics: Vec<Topic>,
-    /// Topics matching the filter, before pagination.
-    pub total_count: usize,
-    pub captured_at: DateTime<Utc>,
-    /// Set when the data is older than it should be.
-    pub warning: Option<String>,
-}
-
 /// Body of `GET /pulse/graph`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GraphResponse {

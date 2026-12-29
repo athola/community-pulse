@@ -1,7 +1,9 @@
 use std::env;
 use std::path::PathBuf;
 
-use community_pulse_server::{HackerNews, PulseService, RateLimit, Schedule, router};
+use community_pulse_server::{
+    HackerNews, PulseService, RateLimit, Schedule, Timeouts, router, serve,
+};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tracing_subscriber::EnvFilter;
@@ -29,14 +31,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing::info!("listening on http://{}", listener.local_addr()?);
 
     let mut terminate = signal(SignalKind::terminate())?;
-    axum::serve(listener, router(service, limit, &web_dir))
-        .with_graceful_shutdown(async move {
-            tokio::select! {
-                _ = terminate.recv() => {}
-                _ = tokio::signal::ctrl_c() => {}
-            }
-        })
-        .await?;
+    let stop = async move {
+        tokio::select! {
+            _ = terminate.recv() => {}
+            _ = tokio::signal::ctrl_c() => {}
+        }
+    };
+    let app = router(service, limit, &web_dir);
+    serve(listener, app, Timeouts::default(), stop).await;
     Ok(())
 }
 

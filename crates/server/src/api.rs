@@ -6,16 +6,19 @@ use std::sync::Arc;
 
 use axum::extract::connect_info::IntoMakeServiceWithConnectInfo;
 use axum::extract::{Query, State};
-use axum::http::StatusCode;
+use axum::http::header::CACHE_CONTROL;
+use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::from_fn_with_state;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
-use community_pulse::{GraphResponse, PulseResponse, RankComparison, compare_rankings};
-use serde::Deserialize;
+use chrono::{DateTime, Utc};
+use community_pulse::{GraphResponse, RankComparison, Topic, compare_rankings};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tower_http::compression::CompressionLayer;
 use tower_http::services::ServeDir;
+use tower_http::set_header::SetResponseHeader;
 use tower_http::trace::TraceLayer;
 
 use crate::limit::{self, RateLimit};
@@ -23,6 +26,27 @@ use crate::service::{Latest, PulseService, Unavailable};
 
 const MAX_TOPICS: usize = 100;
 const STALE_WARNING: &str = "Hacker News could not be reached. Showing the last data received.";
+
+/// Body of `GET /pulse/current`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PulseResponse {
+    pub topics: Vec<Topic>,
+    /// Topics matching the filter, before pagination.
+    pub total_count: usize,
+    pub captured_at: DateTime<Utc>,
+    /// Set when the data is older than it should be.
+    pub warning: Option<String>,
+}
+
+/// Body of `GET /pulse/compare`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CompareResponse {
+    #[serde(flatten)]
+    pub comparison: RankComparison,
+    pub captured_at: DateTime<Utc>,
+    /// Set when the data is older than it should be.
+    pub warning: Option<String>,
+}
 
 /// Builds the app: the API, plus the web demo from `web_dir` at the root.
 ///
@@ -32,6 +56,13 @@ pub fn router(
     limit: RateLimit,
     web_dir: &Path,
 ) -> IntoMakeServiceWithConnectInfo<Router, SocketAddr> {
+    // Browsers must check for a new page, because an old one names files that a
+    // new release no longer has.
+    let files = SetResponseHeader::overriding(
+        ServeDir::new(web_dir).precompressed_gzip(),
+        CACHE_CONTROL,
+        HeaderValue::from_static("no-cache"),
+    );
     Router::new()
         .route("/pulse/current", get(current))
         .route("/pulse/graph", get(graph))
@@ -39,7 +70,7 @@ pub fn router(
         .route_layer(from_fn_with_state(Arc::new(limit), limit::enforce))
         .route("/health", get(health))
         .with_state(service)
-        .fallback_service(ServeDir::new(web_dir))
+        .fallback_service(files)
         .layer(CompressionLayer::new())
         .layer(TraceLayer::new_for_http())
         .into_make_service_with_connect_info()
@@ -131,7 +162,13 @@ async fn graph(
     }))
 }
 
-async fn compare(State(service): State<PulseService>) -> Result<Json<RankComparison>, Unavailable> {
+async fn compare(
+    State(service): State<PulseService>,
+) -> Result<Json<CompareResponse>, Unavailable> {
     let latest = service.latest().await?;
-    Ok(Json(compare_rankings(&latest.reading.pulse.topics)))
+    Ok(Json(CompareResponse {
+        comparison: compare_rankings(&latest.reading.pulse.topics),
+        captured_at: latest.reading.captured_at,
+        warning: warning(&latest),
+    }))
 }

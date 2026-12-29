@@ -37,14 +37,18 @@ struct Clients {
 
 impl RateLimit {
     /// Half of `per_minute` may come at once and the other half is regained over
-    /// a minute, so no minute can hold more than `per_minute`.
+    /// a minute, so no minute can hold more than `per_minute`. Limits of 1 and 2
+    /// both allow one request a minute.
     ///
     /// `ip_header` names the header in which a reverse proxy puts the client's
     /// address. Only set it if the proxy overwrites the header, because clients
     /// could otherwise forge it. Without it, the connection's address is used.
     pub fn new(per_minute: NonZeroU32, ip_header: Option<HeaderName>) -> Self {
         let burst = per_minute.get().div_ceil(2);
-        let interval = WINDOW / (per_minute.get() - burst).max(1);
+        // Rounded up: rounding down would let one request too many into a minute.
+        let regained = u128::from((per_minute.get() - burst).max(1));
+        let nanos = WINDOW.as_nanos().div_ceil(regained);
+        let interval = Duration::from_nanos(nanos as u64);
         Self {
             interval,
             tolerance: interval * (burst - 1),
@@ -144,8 +148,9 @@ mod tests {
 
     #[test]
     fn no_minute_holds_more_than_the_limit() {
-        for per_minute in [1, 2, 3, 7, 120] {
+        for per_minute in [1, 2, 3, 7, 14, 120] {
             let limit = RateLimit::new(NonZeroU32::new(per_minute).unwrap(), None);
+            assert!(limit.interval * (per_minute / 2).max(1) >= WINDOW);
             let start = limit.clients.lock().unwrap().swept_at;
             // Bursts after pauses of different lengths, then constant demand.
             let steps = (0..4_000u64).filter(|s| s % 900 > 300 || s % 7 == 0);

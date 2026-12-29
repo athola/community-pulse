@@ -18,6 +18,10 @@ const SEARCH_API: &str = "https://hn.algolia.com/api/v1";
 const DISCUSSION_URL: &str = "https://news.ycombinator.com/item?id=";
 const FIELDS: &str = "title,story_text,author,points,num_comments";
 const TIMEOUT: Duration = Duration::from_secs(10);
+/// A real reply is well under 1 MiB.
+const MAX_REPLY_BYTES: usize = 16 << 20;
+
+type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 
 pub struct HackerNews {
     http: reqwest::Client,
@@ -27,7 +31,8 @@ pub struct HackerNews {
 
 #[derive(Deserialize)]
 struct SearchResult {
-    hits: Vec<Story>,
+    /// Parsed one by one, so that a malformed story does not spoil the rest.
+    hits: Vec<serde_json::Value>,
 }
 
 #[derive(Deserialize)]
@@ -60,11 +65,9 @@ impl HackerNews {
     /// Fetches the stories among the first `limit` entries of the front page.
     ///
     /// Entries the search does not return are skipped: jobs, removed stories and
-    /// any too new to be indexed. It is an error if no story is found.
-    pub async fn top_stories(
-        &self,
-        limit: usize,
-    ) -> Result<Vec<Post>, Box<dyn Error + Send + Sync>> {
+    /// any too new to be indexed. It is an error if most are missing, because the
+    /// ranking would then say little about the front page.
+    pub async fn top_stories(&self, limit: usize) -> Result<Vec<Post>> {
         let mut ids: Vec<u64> = self
             .get(&format!("{}/topstories.json", self.list_api))
             .await?;
@@ -79,6 +82,11 @@ impl HackerNews {
         let mut stories: HashMap<String, Story> = result
             .hits
             .into_iter()
+            .filter_map(|hit| {
+                Story::deserialize(hit)
+                    .inspect_err(|error| tracing::warn!(%error, "skipping a malformed story"))
+                    .ok()
+            })
             .map(|story| (story.id.clone(), story))
             .collect();
         let posts: Vec<Post> = ids
@@ -86,20 +94,22 @@ impl HackerNews {
             .filter_map(|id| stories.remove(&id.to_string()))
             .map(post)
             .collect();
-        if posts.is_empty() {
-            return Err("the search returned none of the front page".into());
+        if posts.is_empty() || posts.len() * 2 < ids.len() {
+            return Err(format!("found only {} of {} stories", posts.len(), ids.len()).into());
         }
         Ok(posts)
     }
 
-    async fn get<T: DeserializeOwned>(&self, url: &str) -> reqwest::Result<T> {
-        self.http
-            .get(url)
-            .send()
-            .await?
-            .error_for_status()?
-            .json()
-            .await
+    async fn get<T: DeserializeOwned>(&self, url: &str) -> Result<T> {
+        let mut response = self.http.get(url).send().await?.error_for_status()?;
+        let mut body = Vec::new();
+        while let Some(chunk) = response.chunk().await? {
+            if body.len() + chunk.len() > MAX_REPLY_BYTES {
+                return Err("the reply is too large".into());
+            }
+            body.extend_from_slice(&chunk);
+        }
+        Ok(serde_json::from_slice(&body)?)
     }
 }
 
