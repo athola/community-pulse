@@ -52,7 +52,7 @@ pub struct Topic {
     pub label: String,
     /// Combined score from 0 to 1.
     pub pulse_score: f64,
-    /// Mentions relative to the average topic: above 1 is more popular.
+    /// Mentions relative to the average topic of the batch, which has 1.
     pub velocity: f64,
     /// Mentions relative to this topic's own baseline, if there is one.
     pub temporal_velocity: Option<f64>,

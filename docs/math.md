@@ -18,11 +18,12 @@ decimals. Topics with equal scores keep the order in which they first appear.
 ## Velocity
 
 ```
-velocity = topic_mentions / max(posts / topics, 1)
+velocity = topic_mentions / (all_mentions / topics)
 ```
 
 This compares a topic with the average topic in the same batch. It is relative
-popularity, not growth over time. The cap at 3 stops one dominant topic from
+popularity, not growth over time. Posts that name no topic do not count, and a
+post that names two counts for both. The cap at 3 stops one dominant topic from
 filling the score on volume alone.
 
 `temporal_velocity` is growth over time: current mentions divided by the

@@ -79,7 +79,8 @@ pub fn compute(posts: &[Post], baseline: &Baseline) -> Pulse {
         .map(|p| p.author.as_str())
         .collect::<HashSet<_>>()
         .len();
-    let average_mentions = (posts.len() as f64 / mentions.len().max(1) as f64).max(1.0);
+    let all_mentions: usize = mentions.iter().map(|m| m.posts.len()).sum();
+    let average_mentions = all_mentions as f64 / mentions.len() as f64;
 
     let mut topics: Vec<Topic> = mentions
         .iter()
@@ -345,6 +346,25 @@ mod tests {
         assert!((centrality("python") - 0.6015).abs() < 1e-3);
         assert!((centrality("rust") - 0.3717).abs() < 1e-3);
         assert!(centrality("open-source") < 1e-3);
+    }
+
+    #[test]
+    fn velocity_compares_with_the_average_topic() {
+        let mut titles = vec!["Gardening notes"; 80];
+        titles.extend(["Rust news", "Rust news", "Rust news", "Python news"]);
+        let pulse = compute(&posts(&titles), &Baseline::new());
+        let velocities: Vec<_> = pulse.topics.iter().map(|t| t.velocity).collect();
+        assert_eq!(velocities, [1.5, 0.5]);
+    }
+
+    #[test]
+    fn cluster_velocity_is_the_mean_of_its_topics() {
+        let pulse = compute(
+            &posts(&["Rust and Python", "Python on Kubernetes", "Python"]),
+            &Baseline::new(),
+        );
+        // Every topic is a member, so the mean is 1 by definition.
+        assert!((pulse.clusters[0].velocity - 1.0).abs() < 1e-9);
     }
 
     #[test]
