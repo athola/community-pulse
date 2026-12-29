@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::time::Duration;
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
@@ -16,6 +17,7 @@ use tokio::net::TcpListener;
 #[derive(Default)]
 struct FakeHn {
     down: AtomicBool,
+    slow: AtomicBool,
     list_requests: AtomicUsize,
 }
 
@@ -23,6 +25,9 @@ async fn list(State(hn): State<Arc<FakeHn>>) -> Result<Json<Vec<u64>>, StatusCod
     hn.list_requests.fetch_add(1, Ordering::SeqCst);
     if hn.down.load(Ordering::SeqCst) {
         return Err(StatusCode::BAD_GATEWAY);
+    }
+    if hn.slow.load(Ordering::SeqCst) {
+        tokio::time::sleep(Duration::from_millis(300)).await;
     }
     Ok(Json((1..=9).collect()))
 }
@@ -168,6 +173,17 @@ async fn simultaneous_requests_share_one_fetch() {
         app.get("/pulse/compare"),
         app.get("/pulse/current"),
     );
+    assert_eq!(app.hn.list_requests.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn a_disconnected_client_does_not_abort_the_refresh() {
+    let app = TestApp::start().await;
+    app.hn.slow.store(true, Ordering::SeqCst);
+    let hurried = tokio::time::timeout(Duration::from_millis(100), app.get("/pulse/current"));
+    assert!(hurried.await.is_err());
+
+    assert_eq!(app.get("/pulse/current").await.status(), StatusCode::OK);
     assert_eq!(app.hn.list_requests.load(Ordering::SeqCst), 1);
 }
 

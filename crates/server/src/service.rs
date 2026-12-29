@@ -59,9 +59,18 @@ impl PulseService {
 
     /// Returns the current reading, refreshing it first if it is due.
     ///
-    /// The lock is held during a refresh so that simultaneous requests share
-    /// one fetch. If the source fails, the previous reading is served as stale.
-    pub async fn latest(&self) -> Result<Latest, Unavailable> {
+    /// If the source fails, the previous reading is served as stale. The work
+    /// runs in its own task: a client that disconnects must not cancel a
+    /// refresh, or aborted requests could bypass the refresh interval.
+    pub async fn latest(self: &Arc<Self>) -> Result<Latest, Unavailable> {
+        let service = Arc::clone(self);
+        tokio::spawn(async move { service.refresh_if_due().await })
+            .await
+            .unwrap_or(Err(Unavailable))
+    }
+
+    /// Holds the lock while refreshing, so simultaneous requests share a fetch.
+    async fn refresh_if_due(&self) -> Result<Latest, Unavailable> {
         let mut state = self.state.lock().await;
         if Instant::now() >= state.next_refresh {
             match self.source.top_stories(STORIES).await {
@@ -102,7 +111,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         // An invalid URL fails every request without using the network.
         let source = HackerNews::with_base_url("invalid").unwrap();
-        let service = PulseService::new(source, dir.path().join("baseline.json"));
+        let service = Arc::new(PulseService::new(source, dir.path().join("baseline.json")));
         let captured_at = Utc::now();
         service.state.lock().await.latest = Some(Latest {
             reading: Arc::new(Reading {
