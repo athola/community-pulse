@@ -77,7 +77,8 @@ A cluster is a connected component of at least 3 topics.
 
 ## Known limits
 
-Topics are matched by plain substrings from a fixed list in
-[`topics.rs`](../crates/core/src/topics.rs). Some patterns match inside other
-words: `react` matches "reaction", `aws` matches "laws", and `rust ` matches
-"trust ".
+Topics are matched by whole words from a fixed list in
+[`topics.rs`](../crates/core/src/topics.rs). Matching does not consider meaning:
+a post about rust on a car counts as Rust, and a title such as "Let It Go"
+counts as Go. "Go" and "React" need their capital letter, so "written in go" is
+missed.
