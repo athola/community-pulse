@@ -1,0 +1,127 @@
+//! Routes and handlers.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use axum::extract::{Query, State};
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use axum::{Json, Router};
+use community_pulse::{GraphResponse, PulseResponse, RankComparison, compare_rankings};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tower_http::compression::CompressionLayer;
+use tower_http::services::ServeDir;
+use tower_http::trace::TraceLayer;
+
+use crate::service::{Latest, PulseService, Unavailable};
+
+const MAX_TOPICS: usize = 100;
+const STALE_WARNING: &str = "Hacker News could not be reached. Showing the last data received.";
+
+/// Builds the app: the API, plus the web demo from `web_dir` at the root.
+pub fn router(service: Arc<PulseService>, web_dir: &Path) -> Router {
+    Router::new()
+        .route("/health", get(health))
+        .route("/pulse/current", get(current))
+        .route("/pulse/graph", get(graph))
+        .route("/pulse/compare", get(compare))
+        .with_state(service)
+        .fallback_service(ServeDir::new(web_dir))
+        .layer(CompressionLayer::new())
+        .layer(TraceLayer::new_for_http())
+}
+
+impl IntoResponse for Unavailable {
+    fn into_response(self) -> Response {
+        let body = json!({ "detail": "Hacker News is unavailable. Try again shortly." });
+        (StatusCode::SERVICE_UNAVAILABLE, Json(body)).into_response()
+    }
+}
+
+fn warning(latest: &Latest) -> Option<String> {
+    latest.stale.then(|| STALE_WARNING.into())
+}
+
+async fn health() -> Json<Value> {
+    Json(json!({ "status": "healthy" }))
+}
+
+#[derive(Deserialize)]
+#[serde(default)]
+struct CurrentParams {
+    limit: usize,
+    offset: usize,
+    min_score: f64,
+}
+
+impl Default for CurrentParams {
+    fn default() -> Self {
+        Self {
+            limit: 20,
+            offset: 0,
+            min_score: 0.0,
+        }
+    }
+}
+
+async fn current(
+    State(service): State<Arc<PulseService>>,
+    Query(params): Query<CurrentParams>,
+) -> Result<Json<PulseResponse>, Unavailable> {
+    let latest = service.latest().await?;
+    // Topics are sorted by score, so the matches are a prefix.
+    let topics = &latest.reading.pulse.topics;
+    let total_count = topics.partition_point(|t| t.pulse_score >= params.min_score);
+    Ok(Json(PulseResponse {
+        topics: topics[..total_count]
+            .iter()
+            .skip(params.offset)
+            .take(params.limit.min(MAX_TOPICS))
+            .cloned()
+            .collect(),
+        total_count,
+        captured_at: latest.reading.captured_at,
+        warning: warning(&latest),
+    }))
+}
+
+#[derive(Deserialize)]
+#[serde(default)]
+struct GraphParams {
+    min_edge_weight: u32,
+}
+
+impl Default for GraphParams {
+    fn default() -> Self {
+        Self { min_edge_weight: 2 }
+    }
+}
+
+async fn graph(
+    State(service): State<Arc<PulseService>>,
+    Query(params): Query<GraphParams>,
+) -> Result<Json<GraphResponse>, Unavailable> {
+    let latest = service.latest().await?;
+    let pulse = &latest.reading.pulse;
+    Ok(Json(GraphResponse {
+        nodes: pulse.topics.clone(),
+        edges: pulse
+            .edges
+            .iter()
+            .filter(|e| e.shared_posts >= params.min_edge_weight)
+            .cloned()
+            .collect(),
+        clusters: pulse.clusters.clone(),
+        captured_at: latest.reading.captured_at,
+        warning: warning(&latest),
+    }))
+}
+
+async fn compare(
+    State(service): State<Arc<PulseService>>,
+) -> Result<Json<RankComparison>, Unavailable> {
+    let latest = service.latest().await?;
+    Ok(Json(compare_rankings(&latest.reading.pulse.topics)))
+}
