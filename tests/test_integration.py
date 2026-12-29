@@ -8,10 +8,6 @@ This test module verifies that all components work together:
 5. API endpoints
 """
 
-import json
-import tempfile
-from pathlib import Path
-
 import pytest
 from fastapi.testclient import TestClient
 
@@ -27,74 +23,7 @@ from community_pulse.analysis.velocity import (
     compute_velocity,
 )
 from community_pulse.api.app import create_app
-from community_pulse.ingest.hn_loader import load_hn_items, parse_hn_item
 from community_pulse.ingest.topic_extractor import extract_topics
-
-
-class TestHNDataLoading:
-    """Test HN data loading pipeline."""
-
-    def test_parse_hn_item(self) -> None:
-        """Test parsing HN item from raw data."""
-        raw_data = {
-            "id": 12345,
-            "type": "story",
-            "by": "testuser",
-            "time": 1704067200,
-            "title": "Building AI with Rust",
-            "url": "https://example.com",
-            "score": 42,
-            "kids": [1, 2, 3],
-        }
-
-        item = parse_hn_item(raw_data)
-
-        assert item is not None
-        assert item.id == 12345
-        assert item.type == "story"
-        assert item.by == "testuser"
-        assert item.title == "Building AI with Rust"
-        assert item.score == 42
-        assert len(item.kids) == 3
-
-    def test_load_hn_items_from_file(self) -> None:
-        """Test loading HN items from JSON file."""
-        test_data = [
-            {
-                "id": 1,
-                "type": "story",
-                "by": "user1",
-                "time": 1704067200,
-                "title": "Python for Machine Learning",
-                "score": 100,
-            },
-            {
-                "id": 2,
-                "type": "comment",
-                "by": "user2",
-                "time": 1704067300,
-                "text": "Great insights on AI and databases!",
-                "parent": 1,
-            },
-            {"id": 3, "deleted": True},  # Should be filtered out
-            {"id": 4, "type": "job"},  # Should be filtered out
-        ]
-
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
-            json.dump(test_data, f)
-            temp_path = Path(f.name)
-
-        try:
-            items = load_hn_items(temp_path)
-
-            # Should only load story and comment (2 items)
-            assert len(items) == 2
-            assert items[0].id == 1
-            assert items[0].type == "story"
-            assert items[1].id == 2
-            assert items[1].type == "comment"
-        finally:
-            temp_path.unlink()
 
 
 class TestTopicExtraction:
@@ -396,101 +325,6 @@ class TestAPIEndpoints:
 
 class TestFullStackIntegration:
     """End-to-end integration tests."""
-
-    def test_complete_pipeline(self) -> None:
-        """Test complete data flow from HN data to pulse scores."""
-        # Step 1: Create sample HN data
-        test_data = [
-            {
-                "id": 1,
-                "type": "story",
-                "by": "user1",
-                "time": 1704067200,
-                "title": "Machine Learning with Rust",
-                "score": 150,
-            },
-            {
-                "id": 2,
-                "type": "story",
-                "by": "user2",
-                "time": 1704067300,
-                "title": "Python FastAPI Tutorial",
-                "score": 100,
-            },
-            {
-                "id": 3,
-                "type": "comment",
-                "by": "user3",
-                "time": 1704067400,
-                "text": "Great insights on AI and machine learning!",
-                "parent": 1,
-            },
-        ]
-
-        # Step 2: Load and parse HN items
-        with tempfile.NamedTemporaryFile(mode="w", suffix=".json", delete=False) as f:
-            json.dump(test_data, f)
-            temp_path = Path(f.name)
-
-        try:
-            items = load_hn_items(temp_path)
-            assert len(items) == 3
-
-            # Step 3: Extract topics
-            topics_found = set()
-            for item in items:
-                topics = extract_topics(item.text, item.title)
-                for slug, _ in topics:
-                    topics_found.add(slug)
-
-            # Should find multiple topics
-            assert (
-                "ai" in topics_found
-                or "rust" in topics_found
-                or "python" in topics_found
-            )
-
-            # Step 4: Build graph from co-occurrences
-            # Simulate co-occurrence data
-            graph_data = [
-                TopicGraphData("ai", "rust", shared_posts=1, shared_authors=1),
-                TopicGraphData("ai", "python", shared_posts=1, shared_authors=1),
-            ]
-
-            graph, indices = build_topic_graph(graph_data)
-            assert graph.num_nodes() > 0
-            assert graph.num_edges() > 0
-
-            # Step 5: Compute centrality
-            centrality = compute_centrality(graph)
-            assert len(centrality) > 0
-
-            # Step 6: Compute pulse scores
-            for topic_id in topics_found:
-                if topic_id in indices:
-                    node_idx = indices[topic_id]
-                    metrics = centrality[node_idx]
-
-                    velocity_data = VelocityData(
-                        topic_id=topic_id,
-                        current_mentions=10,
-                        baseline_mentions=5.0,
-                        unique_authors=3,
-                    )
-                    velocity = compute_velocity(velocity_data)
-
-                    pulse_score = compute_pulse_score(
-                        velocity=velocity,
-                        eigenvector_centrality=metrics["eigenvector"],
-                        betweenness_centrality=metrics["betweenness"],
-                        unique_authors=velocity_data.unique_authors,
-                    )
-
-                    # Validate final score
-                    assert 0.0 <= pulse_score <= 1.0
-
-        finally:
-            temp_path.unlink()
 
     def test_api_serves_consistent_data(self) -> None:
         """Test that API serves consistent data across calls."""

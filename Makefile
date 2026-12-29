@@ -11,8 +11,8 @@ NPM?=npm
 PRE_COMMIT_HOME?=$(CURDIR)/.cache/pre-commit
 VIRTUALENV_APP_DATA?=$(PRE_COMMIT_HOME)/virtualenv
 
-.PHONY: help uv-sync install-frontend lint format typecheck test check demo demo-api demo-mobile demo-db demo-down hooks hooks-clean build clean
-.PHONY: unit-test integration-test coverage quick-check seed fetch-data docker-build docker-run ci
+.PHONY: help uv-sync install-frontend lint format typecheck test check demo demo-api demo-mobile hooks hooks-clean build clean
+.PHONY: unit-test integration-test coverage quick-check docker-build docker-run ci
 .DELETE_ON_ERROR:
 
 help:
@@ -25,10 +25,8 @@ help:
 	@printf "  test             Run pytest suite\n"
 	@printf "  check            Run lint, typecheck, and test\n"
 	@printf "  demo             Launch API + frontend on localhost (requires two terminals)\n"
-	@printf "  demo-db          Start PostgreSQL via docker compose\n"
 	@printf "  demo-api         Launch FastAPI app with uvicorn\n"
 	@printf "  demo-mobile      Start React Native dev server\n"
-	@printf "  demo-down        Stop all containers and remove volumes\n"
 	@printf "  build            Build sdist/wheel with uv\n"
 	@printf "  hooks            Install git hooks via pre-commit (cached locally)\n"
 	@printf "  hooks-clean      Remove pre-commit hooks\n"
@@ -39,8 +37,6 @@ help:
 	@printf "  integration-test Run only integration tests\n"
 	@printf "  coverage         Open HTML coverage report in browser\n"
 	@printf "\n  --- Data & Docker ---\n"
-	@printf "  fetch-data       Fetch latest HN data to data/ directory\n"
-	@printf "  seed             Seed database with fetched HN data\n"
 	@printf "  docker-build     Build Docker image for deployment\n"
 	@printf "  docker-run       Run app in Docker container\n"
 	@printf "\n  --- CI ---\n"
@@ -81,14 +77,6 @@ demo:
 	@echo "Then open http://localhost:8081 in your browser."
 	@echo ""
 	@echo "API docs available at http://localhost:8001/docs"
-
-demo-db:
-	docker compose up -d db
-
-demo-down:
-	@# Kill API server on port 8001 if running
-	-@lsof -ti :8001 | xargs -r kill 2>/dev/null || true
-	docker compose down -v
 
 # Demo targets are blocking; run in separate shells/tmux panes.
 demo-api:
@@ -138,14 +126,6 @@ coverage:
 # ─────────────────────────────────────────────────────────────────────────────
 # Data and Docker targets
 # ─────────────────────────────────────────────────────────────────────────────
-
-fetch-data:
-	$(UV) run python scripts/fetch_hn_data.py
-
-seed: demo-db
-	@echo "Waiting for database to be ready..."
-	@sleep 3
-	$(UV) run python scripts/seed_db.py
 
 docker-build:
 	docker build -t community-pulse:latest .
