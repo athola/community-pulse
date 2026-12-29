@@ -1,18 +1,9 @@
-# Render Blueprint for Community Pulse
-# This file defines the infrastructure for deploying on Render
-# See: https://render.com/docs/blueprint-spec
-
+# See https://render.com/docs/blueprint-spec
 services:
-  # Web Service - FastAPI Application
   - type: web
     name: community-pulse
-    runtime: python
+    runtime: docker
     plan: free
-    buildCommand: "pip install uv && uv sync --frozen"
-    startCommand: ".venv/bin/uvicorn community_pulse.api.app:app --host 0.0.0.0 --port $PORT --forwarded-allow-ips '*'"
-    envVars:
-      - key: PYTHON_VERSION
-        value: "3.12"
     healthCheckPath: /health
     autoDeploy: true
-    branch: main
+    branch: master

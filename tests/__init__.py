@@ -1,1 +1,0 @@
-"""Community Pulse test suite."""

@@ -1,5 +1,9 @@
 # Community Pulse
 
+> **Archived.** This describes the v0.1 prototype in Python and React Native.
+> For the current design see the [README](../../README.md) and
+> [scoring notes](../math.md).
+
 **Detecting Emerging Topics via Velocity and Graph Analysis**
 
 ---

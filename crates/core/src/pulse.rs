@@ -161,8 +161,8 @@ pub fn pulse_score(
     pagerank: f64,
     author_share: f64,
 ) -> f64 {
-    // `max` before `min` turns NaN into 0.
-    let unit = |x: f64| x.max(0.0).min(1.0);
+    // NaN fails the comparison, so it counts as 0.
+    let unit = |x: f64| if x > 0.0 { x.min(1.0) } else { 0.0 };
     let score = 0.25 * unit(velocity / VELOCITY_CAP)
         + 0.25 * unit(eigenvector)
         + 0.20 * unit(betweenness)

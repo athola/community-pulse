@@ -1,70 +1,37 @@
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-.venv/
-venv/
-ENV/
-*.egg-info/
-dist/
-build/
-.eggs/
+# Build output
+target/
+crates/web/dist/
 
-# UV
-.uv-cache/
+# Server state
+data/
 
-# IDE
+# Environment and logs
+.env
+.env.local
+*.log
+
+# Editors, OS and local tools
 .idea/
 .vscode/
 *.swp
-*.swo
+.DS_Store
+.cache/
+.claude/
+.worktrees/
 
-# Testing
+# Left over from the Python and Node versions
+.venv/
+.uv-cache/
+.mypy_cache/
 .pytest_cache/
+.ruff_cache/
 .coverage
 coverage.xml
 htmlcov/
-.tox/
-.nox/
-
-# Cache
-.cache/
-*.cache
-
-# Environment
-.env
-.env.local
-*.local
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Node (frontend)
 node_modules/
-.expo/
-dist/
-web-build/
+__pycache__/
 
-# Logs
-*.log
-npm-debug.log*
-
-# Worktrees
-.worktrees/
-
-# Generated assets
-docs/*.pdf
-
-# Planning docs (ephemeral LLM-generated, not part of project)
-docs/plans/
-
-# Misc
+# Drafts
 commit_msg.txt
-
-# Rust
-target/
-data/
-crates/web/dist/
+docs/*.pdf
+docs/plans/

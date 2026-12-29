@@ -1,153 +1,83 @@
-# Mathematical Foundations
+# Scoring
 
-This document describes the mathematical algorithms and formulas used in Community Pulse for trend detection and pulse score computation.
+How [`crates/core`](../crates/core/src) turns posts into a ranking.
 
-## Pulse Score Formula
-
-The pulse score combines five normalized metrics to detect emerging collective attention.
-
-### Formula Evolution: 4-Signal to 5-Signal Design
-
-The initial design used 4 signals (30% velocity, 30% eigenvector, 25% betweenness, 15% sentiment). The current implementation evolved to 5 signals:
-
-**Rationale for Evolution:**
-
-1. **Added PageRank (15%)** - Complements eigenvector centrality with flow-based authority. Eigenvector measures importance via connections to important nodes; PageRank measures influence via information flow patterns.
-
-2. **Replaced sentiment with author diversity (15%)** - More objective (count-based vs. subjective), easier to compute (no NLP model), and a better proxy for convergence (diverse voices = genuine emergence).
-
-3. **Rebalanced weights** - Velocity and eigenvector remain primary (25% each), betweenness reduced to 20% to accommodate new signals.
-
-See [velocity.py](../src/community_pulse/analysis/velocity.py) for implementation details.
-
-### Current Formula
+## Pulse score
 
 ```
-score = 0.25 * velocity
-      + 0.25 * eigenvector_centrality
-      + 0.20 * betweenness_centrality
+score = 0.25 * min(velocity / 3, 1)
+      + 0.25 * eigenvector
+      + 0.20 * betweenness
       + 0.15 * pagerank
-      + 0.15 * author_diversity
+      + 0.15 * author_share
 ```
 
-**Weight rationale:**
-- **Velocity (25%)** - Momentum: topics gaining conversation rate
-- **Eigenvector centrality (25%)** - Convergence: connection to other important topics
-- **Betweenness centrality (20%)** - Bridge topics connecting different clusters
-- **PageRank (15%)** - Network importance in directed topic flow
-- **Author diversity (15%)** - Multiple independent voices (prevents single-author spikes)
+Each term is clamped to [0, 1], so the score is too. It is rounded to 4
+decimals. Topics with equal scores keep the order in which they first appear.
 
-All components are normalized to [0, 1] before combination; the final score falls within [0, 1].
-
----
-
-## Velocity Calculation
-
-Velocity measures how fast a topic's mention rate is accelerating compared to its historical baseline.
+## Velocity
 
 ```
-velocity = current_mentions / baseline_mentions
+velocity = topic_mentions / max(posts / topics, 1)
 ```
 
-**Interpretation:**
-- `velocity = 1.0` - Stable (no change from baseline)
-- `velocity > 1.0` - Trending up
-- `velocity < 1.0` - Declining
-- `velocity = 2.0` - Emerging topic (no baseline data)
+This compares a topic with the average topic in the same batch. It is relative
+popularity, not growth over time. The cap at 3 stops one dominant topic from
+filling the score on volume alone.
 
-**Normalization:**
-```
-norm_velocity = min(velocity / 3.0, 1.0)
-```
+`temporal_velocity` is growth over time: current mentions divided by the
+baseline's. It is reported but does not affect the score. A topic whose baseline
+is zero gets 2. The server replaces its baseline once it is an hour old.
 
-This caps velocity contribution at 3x growth, preventing extreme spikes from dominating the score.
+## Topic graph
 
----
+Topics are nodes. Two topics are linked if at least one post mentions both.
+Centrality ignores how many posts they share; that count is reported on the edge.
+Topics with no links score 0 on all three measures.
 
-## Graph Centrality Metrics
+### Eigenvector centrality
 
-Community Pulse builds a topic co-occurrence graph where:
-- **Nodes** = Topics
-- **Edges** = Topics mentioned together in the same post
-- **Edge weight** = Number of shared authors
+A topic scores highly when its neighbours do. Power iteration runs on `A + I`
+from a vector of ones until the total change is below `n * 1e-6`, with the result
+scaled to an L2 norm of 1. Plain `A` would never settle on bipartite graphs, such
+as a star. If 100 iterations are not enough, all scores are 0.
 
-### Eigenvector Centrality
+In a graph of several separate groups, only the group with the largest
+eigenvalue keeps a score above 0.
 
-Measures a topic's connection to other highly-connected topics.
-
-```
-Av = λv
-```
-
-Where A is the adjacency matrix and λ is the largest eigenvalue. Topics connected to many important topics score higher.
-
-**Normalization:** L2-normalized by rustworkx (||v||₂ = 1), capped at 1.0.
-
-### Betweenness Centrality
-
-Measures how often a topic lies on the shortest path between other topics.
+### Betweenness centrality
 
 ```
-C_B(v) = Σ(σ_st(v) / σ_st) / [(n-1)(n-2)/2]
+betweenness(v) = sum over s, t of (paths(s, t) through v / paths(s, t)) / ((n - 1)(n - 2) / 2)
 ```
 
-Where σ_st is the number of shortest paths between s and t, and σ_st(v) is paths through v.
-
-Topics with high betweenness act as bridges between clusters.
-
-**Normalization:** Automatically normalized to [0, 1] by rustworkx.
+Paths are shortest paths, found with Brandes' algorithm. The result is 1 when
+every path between other topics passes through `v`.
 
 ### PageRank
 
-Measures topic importance based on directed graph flow (which topics lead to discussions of other topics).
-
 ```
-PR(u) = (1-α)/N + α * Σ(PR(v)/L(v))
+rank(u) = 0.15 / n + 0.85 * sum over neighbours v of rank(v) / degree(v)
 ```
 
-Where α = 0.85 (damping factor), N = number of nodes, L(v) = out-degree.
+Links count in both directions. Ranks sum to 1, so in a graph of 10 topics this
+term adds little to any single score.
 
-**Normalization:** Values sum to 1.0 across all nodes; individual values capped at 1.0.
-
----
-
-## Author Diversity
-
-Prevents single-author spikes from artificially inflating scores:
+## Author share
 
 ```
-norm_authors = min(unique_authors / max_authors, 1.0)
+author_share = topic_authors / all_authors
 ```
 
-A topic discussed by many different authors is more likely to represent genuine collective attention than one dominated by a single prolific poster.
+A topic raised by many people outranks one pushed by a few.
 
----
+## Clusters
 
-## Academic Foundations
+A cluster is a connected component of at least 3 topics.
 
-The algorithms are based on established research:
+## Known limits
 
-- **Burst Detection**: Kleinberg's state transition model (KDD 2002)
-- **Spikiness Metric**: `S = max(R) / mean(R)` for burst intensity (Nature Scientific Reports, 2020)
-- **Co-word Networks**: Time-sliced co-occurrence for emergence prediction (Technological Forecasting, 2021)
-- **Graph-based Event Detection**: Louvain clustering on co-occurrence graphs (Information Sciences, 2023)
-
----
-
-## Implementation Notes
-
-### Input Constraints
-
-All inputs to `compute_pulse_score` must be non-negative:
-- `velocity >= 0`
-- `eigenvector_centrality >= 0`
-- `betweenness_centrality >= 0`
-- `pagerank >= 0`
-- `unique_authors >= 0`
-- `max_authors > 0`
-
-### Numerical Stability
-
-- Division-by-zero is prevented by validating `max_authors > 0`
-- Final score is clamped to [0, 1] and rounded to 4 decimal places
-- All centrality metrics are capped at 1.0 before combination
+Topics are matched by plain substrings from a fixed list in
+[`topics.rs`](../crates/core/src/topics.rs). Some patterns match inside other
+words: `react` matches "reaction", `aws` matches "laws", and `rust ` matches
+"trust ".

@@ -1,222 +1,114 @@
 # Community Pulse
 
-[![Python 3.12+](https://img.shields.io/badge/python-3.12+-blue.svg)](https://www.python.org/downloads/)
-[![Tests](https://img.shields.io/badge/tests-198%20passed-brightgreen.svg)](tests/)
-[![Coverage](https://img.shields.io/badge/coverage-91%25-brightgreen.svg)](htmlcov/)
+[![CI](https://github.com/athola/community-pulse/actions/workflows/ci.yml/badge.svg)](https://github.com/athola/community-pulse/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-Identifies trending topics using velocity and co-occurrence graph analysis.
+A Rust library that finds emerging topics in community posts, with an HTTP
+server and a Leptos web demo that run it on Hacker News.
 
-## Overview
+Topics are ranked by five signals, not by mention count alone:
 
-Community Pulse ranks topics by combining five signals:
+| Signal | Weight | Rewards |
+|--------|--------|---------|
+| Velocity | 25% | More mentions than the average topic |
+| Eigenvector centrality | 25% | Links to other important topics |
+| Betweenness centrality | 20% | Bridging separate groups of topics |
+| PageRank | 15% | Authority in the topic graph |
+| Author spread | 15% | Many independent authors |
 
-- **Velocity (25%)** - Rate of change in topic mentions
-- **Eigenvector Centrality (25%)** - Connection to other important topics (convergence)
-- **Betweenness Centrality (20%)** - Bridge topics connecting different communities
-- **PageRank (15%)** - Flow-based influence and authority in the topic graph
-- **Author Spread (15%)** - Diversity of contributors discussing the topic
+[Scoring notes](docs/math.md) give the formulas.
 
-## Architecture
+## Layout
 
+| Crate | Purpose |
+|-------|---------|
+| [`crates/core`](crates/core) | The `community-pulse` library. No I/O; also runs in the browser. |
+| [`crates/server`](crates/server) | Axum server: fetches Hacker News, serves the API and the demo. |
+| [`crates/web`](crates/web) | Leptos demo for desktop and phones. |
+
+## Use the library
+
+```toml
+[dependencies]
+community-pulse = { git = "https://github.com/athola/community-pulse" }
 ```
-React Native Web (Expo) -> FastAPI -> Render (PostgreSQL)
-                                   -> rustworkx (graph analysis)
+
+```rust
+use community_pulse::{Baseline, Post, compute};
+
+let posts = vec![Post {
+    id: "1".into(),
+    title: "Rust bindings for Postgres".into(),
+    author: "ada".into(),
+    ..Post::default()
+}];
+let pulse = compute(&posts, &Baseline::new());
+
+for topic in &pulse.topics {
+    println!("{} {:.2}", topic.label, topic.pulse_score);
+}
 ```
 
-## Quick Start
+`Baseline` holds earlier mention counts by topic. Pass one to get
+`temporal_velocity`, the change since then.
 
-### Docker (Recommended)
+## Run the demo
 
-Requires Docker Compose v2.
+With Docker:
 
 ```bash
-# 1. Install dependencies
-uv sync
-cd frontend && npm install && cd ..
-
-# 2. Start the database
-docker compose up -d db
-
-# 3. Configure environment
-cp .env.example .env
-
-# 4. Start the frontend
-cd frontend && npm start
-# Open http://localhost:8081
-
-# 5. Start the backend (new terminal)
-uv run uvicorn community_pulse.api.app:app --reload
-# API docs at http://localhost:8001/docs
-```
-
-### Manual Setup
-
-If you prefer running PostgreSQL locally without Docker:
-
-```bash
-# Backend
-uv sync
-cp .env.example .env
-uv run uvicorn community_pulse.api.app:app --reload
-
-# Frontend
-cd frontend
-npm install
-npm start
-```
-
-## API Endpoints
-
-| Endpoint | Description |
-|----------|-------------|
-| `GET /health` | Health check |
-| `GET /pulse/current` | Current trending topics with pulse scores |
-| `GET /pulse/graph` | Topic co-occurrence graph for visualization |
-
-### Query Parameters
-
-- `/pulse/current?limit=10&min_score=0.5` - Filter by count and minimum pulse score
-- `/pulse/graph?min_edge_weight=2` - Filter edges by minimum co-occurrence weight
-
-## Development
-
-Use `make help` to see all available targets. Common workflows:
-
-```bash
-# Full quality check (lint + typecheck + test)
-make check
-
-# Quick iteration (lint only)
-make quick-check
-
-# Run tests by category
-make unit-test         # Fast unit tests only
-make integration-test  # Integration tests only
-make test              # All tests with coverage
-
-# View coverage report
-make coverage
-
-# Format and lint
-make format
-make lint
-make typecheck
-```
-
-### Data Pipeline
-
-```bash
-# Fetch latest data from Hacker News
-make fetch-data
-
-# Seed the database (starts db container if needed)
-make seed
-```
-
-### Docker
-
-```bash
-# Build and run in Docker
-make docker-build
-make docker-run
-
-# Or use Docker Compose for full stack
-make demo
-```
-
-### Direct Commands
-
-If you prefer running tools directly:
-
-```bash
-uv run pytest
-uv run ruff check src tests
-uv run mypy src tests
-```
-
-## CI/CD
-
-Automated pipelines handle testing, building, and releasing:
-
-- **On every push**: Lint (Ruff), type-check (mypy), and run tests (pytest)
-- **On push to master**: Automatically create a version tag if `pyproject.toml` version changed
-- **On version tag (v*)**: Build and publish Docker image, Python wheel, and frontend bundle to GitHub Releases
-
-Run the CI pipeline locally before pushing:
-
-```bash
-make ci  # Format check + lint + typecheck + test
-```
-
-The workflows deploy to Render when connected to your GitHub repository.
-
-## Deployment
-
-### Docker (Production)
-
-The production Dockerfile uses multi-stage builds with a non-root user and health checks:
-
-```bash
-# Pull from GitHub Container Registry
-docker pull ghcr.io/athola/community-pulse:latest
-
-# Or build locally
 docker build -t community-pulse .
-docker run -p 8000:8000 community-pulse
-
-# Health check endpoint
-curl http://localhost:8000/health
+docker run --rm -p 8000:8000 community-pulse
 ```
 
-### Render (Full Stack)
+Or with [Rust](https://rustup.rs) and [Trunk](https://trunkrs.dev):
 
-Deploy using the included `render.yaml` blueprint:
-
-1. Go to [dashboard.render.com](https://dashboard.render.com)
-2. New → Blueprint → Connect your GitHub repository
-3. Select `render.yaml` and deploy
-
-This creates:
-- **Web Service**: FastAPI backend (auto-deploys on push to main)
-- **PostgreSQL**: Free tier database (90-day expiration, weekly backups via GitHub Actions)
-
-See [docs/render-setup.md](docs/render-setup.md) for complete setup instructions.
-
-## Project Structure
-
-```
-src/community_pulse/
-├── api/              # FastAPI application
-│   ├── app.py        # App factory with CORS
-│   └── routes/       # Health and pulse endpoints
-├── analysis/         # Graph analysis
-│   ├── graph.py      # rustworkx graph building, centrality
-│   └── velocity.py   # Velocity and pulse score computation
-├── db/               # Database models
-│   ├── models.py     # SQLAlchemy models
-│   └── connection.py # Connection management
-├── ingest/           # Data ingestion
-│   ├── hn_loader.py  # Hacker News data loader
-│   └── topic_extractor.py  # Pattern-based topic extraction
-└── models/           # Pydantic schemas
-    └── pulse.py      # API response models
-
-frontend/
-├── app/              # Expo Router screens
-├── components/       # React components (FlowGraph)
-├── hooks/            # Custom hooks (usePulseGraph)
-└── lib/              # API client
+```bash
+make run
 ```
 
-## Tech Stack
+Then open <http://localhost:8000>. To try it on a phone, use your computer's
+address on the same network. The page can be added to the home screen.
 
-- **Backend**: Python 3.12, FastAPI, SQLAlchemy 2.0, Pydantic v2
-- **Graph Analysis**: rustworkx (Rust-powered NetworkX alternative)
-- **Frontend**: React Native Web, Expo Router, TanStack Query, react-force-graph-2d
-- **Database**: PostgreSQL via Render
-- **CI/CD**: GitHub Actions (lint, test, build, release, database backup), Docker multi-stage builds
-- **Deployment**: Render (API + database), GitHub Container Registry (Docker images)
+## API
+
+| Endpoint | Returns |
+|----------|---------|
+| `GET /health` | Health check |
+| `GET /pulse/current?limit=20&offset=0&min_score=0` | Ranked topics |
+| `GET /pulse/graph?min_edge_weight=2` | Topics, the links between them, and clusters |
+| `GET /pulse/compare` | Pulse ranking beside a plain mention ranking |
+
+Results refresh at most every two minutes. If Hacker News is down, the last
+result is served with a `warning`, or `503` if there is none yet.
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `PORT` | `8000` | Port to listen on |
+| `WEB_DIR` | `crates/web/dist` | Built web demo |
+| `BASELINE_PATH` | `data/baseline.json` | Where earlier mention counts are kept |
+| `RUST_LOG` | `info` | Log filter |
+
+## Develop
+
+```bash
+make check               # lint and test, as CI does
+make dev-api             # terminal 1
+make dev-web             # terminal 2: live reload at http://localhost:8080
+make hooks               # install git hooks (needs pre-commit)
+```
+
+`make help` lists every target.
+
+## Deploy
+
+[`render.yaml`](render.yaml) deploys the Docker image to
+[Render](https://dashboard.render.com): choose New, then Blueprint, and select
+this repository. Render's free disk is temporary, so each deploy starts a new
+baseline.
+
+Pushing a new version in `Cargo.toml` to `master` creates a tag. A tag builds
+the Docker image and a GitHub release.
 
 ## License
 

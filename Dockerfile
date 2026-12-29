@@ -1,57 +1,19 @@
-# Dockerfile - Multi-stage production build for Community Pulse
-# Usage: docker build -t community-pulse .
-#        docker run -p 8000:8000 community-pulse
+FROM rust:1-slim-bookworm AS build
+WORKDIR /src
 
-# =============================================================================
-# Stage 1: Build stage - install dependencies with uv
-# =============================================================================
-FROM python:3.12-slim AS builder
+ADD --checksum=sha256:755255661b7742c87dcf7f966d71c5b0b36cc45ab937305f3a5d297c46f5e797 \
+    https://github.com/trunk-rs/trunk/releases/download/v0.22.3/trunk-x86_64-unknown-linux-gnu.tar.gz \
+    /tmp/trunk.tar.gz
+RUN tar -xzf /tmp/trunk.tar.gz -C /usr/local/bin
 
-WORKDIR /app
+COPY . .
+RUN cd crates/web && trunk build --release --locked
+RUN cargo build --release --locked -p community-pulse-server
 
-# Install uv for fast dependency resolution
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
-
-# Copy dependency files first (better layer caching)
-COPY pyproject.toml uv.lock ./
-
-# Install production dependencies only
-RUN uv sync --frozen --no-dev --no-editable
-
-# Copy source code
-COPY src/ ./src/
-
-# =============================================================================
-# Stage 2: Runtime stage - minimal production image
-# =============================================================================
-FROM python:3.12-slim AS runtime
-
-# Security: Run as non-root user
-RUN groupadd --gid 1000 pulse && \
-    useradd --uid 1000 --gid pulse --shell /bin/bash --create-home pulse
-
-WORKDIR /app
-
-# Copy uv and virtual environment from builder
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
-COPY --from=builder /app/.venv /app/.venv
-COPY --from=builder /app/src /app/src
-COPY --from=builder /app/pyproject.toml /app/
-
-# Set environment variables
-ENV PATH="/app/.venv/bin:$PATH" \
-    PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1
-
-# Switch to non-root user
-USER pulse
-
-# Expose API port
+# Includes CA certificates, and runs as a non-root user.
+FROM gcr.io/distroless/cc-debian12:nonroot
+COPY --from=build /src/target/release/community-pulse-server /app/
+COPY --from=build /src/crates/web/dist /app/web
+ENV WEB_DIR=/app/web BASELINE_PATH=/tmp/baseline.json
 EXPOSE 8000
-
-# Health check for container orchestration
-HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)" || exit 1
-
-# Run the application
-CMD ["uvicorn", "community_pulse.api.app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["/app/community-pulse-server"]

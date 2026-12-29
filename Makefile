@@ -1,144 +1,50 @@
-# Makefile for FastAPI backend + React Native frontend + PostgreSQL
-# Python environment is managed by uv; targets assume uv is installed locally.
 SHELL := /bin/bash
-.SHELLFLAGS := -e -u -o pipefail -c
+.SHELLFLAGS := -eu -o pipefail -c
 
-UV?=uv
-PY_SRC := src tests
-APP_MODULE := community_pulse.api.app:app
-MOBILE_DIR?=frontend
-NPM?=npm
-PRE_COMMIT_HOME?=$(CURDIR)/.cache/pre-commit
-VIRTUALENV_APP_DATA?=$(PRE_COMMIT_HOME)/virtualenv
+PORT ?= 8000
 
-.PHONY: help uv-sync install-frontend lint format typecheck test check demo demo-api demo-mobile hooks hooks-clean build clean
-.PHONY: unit-test integration-test coverage quick-check docker-build docker-run ci
+.PHONY: help build web test lint format check run dev-api dev-web docker-build docker-run hooks clean
 .DELETE_ON_ERROR:
 
-help:
-	@printf "Available targets:\n"
-	@printf "  uv-sync          Install deps (including dev) via uv sync --all-groups\n"
-	@printf "  install-frontend Install React Native deps in $(MOBILE_DIR) via npm\n"
-	@printf "  lint             Run ruff check across Python sources\n"
-	@printf "  format           Apply ruff format\n"
-	@printf "  typecheck        Run ty and mypy on Python sources\n"
-	@printf "  test             Run pytest suite\n"
-	@printf "  check            Run lint, typecheck, and test\n"
-	@printf "  demo             Launch API + frontend on localhost (requires two terminals)\n"
-	@printf "  demo-api         Launch FastAPI app with uvicorn\n"
-	@printf "  demo-mobile      Start React Native dev server\n"
-	@printf "  build            Build sdist/wheel with uv\n"
-	@printf "  hooks            Install git hooks via pre-commit (cached locally)\n"
-	@printf "  hooks-clean      Remove pre-commit hooks\n"
-	@printf "  clean            Remove caches, .venv, and coverage files\n"
-	@printf "\n  --- Quick Targets ---\n"
-	@printf "  quick-check      Fast lint-only check for rapid iteration\n"
-	@printf "  unit-test        Run only unit tests (skips integration/slow)\n"
-	@printf "  integration-test Run only integration tests\n"
-	@printf "  coverage         Open HTML coverage report in browser\n"
-	@printf "\n  --- Data & Docker ---\n"
-	@printf "  docker-build     Build Docker image for deployment\n"
-	@printf "  docker-run       Run app in Docker container\n"
-	@printf "\n  --- CI ---\n"
-	@printf "  ci               Full CI pipeline (format check + check)\n"
+help: ## List targets
+	@awk -F ':.*## ' '/^[a-z-]+:.*## / { printf "  %-14s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 
-uv-sync:
-	$(UV) sync --all-groups
+build: web ## Build the web demo and the server for release
+	cargo build --release -p community-pulse-server
 
-install-frontend:
-	@if [ -d "$(MOBILE_DIR)" ]; then \
-		cd "$(MOBILE_DIR)" && $(NPM) install --silent; \
-	else \
-		echo "No $(MOBILE_DIR) directory found; skipping"; \
-	fi
+web: ## Build the web demo into crates/web/dist
+	cd crates/web && trunk build --release
 
-lint:
-	$(UV) run ruff check $(PY_SRC)
+test: ## Run all tests
+	cargo test --workspace
 
-format:
-	$(UV) run ruff format $(PY_SRC)
+lint: ## Check formatting and run Clippy
+	cargo fmt --all --check
+	cargo clippy --workspace --all-targets -- -D warnings
 
-typecheck:
-	$(UV) run ty check .
-	$(UV) run mypy $(PY_SRC)
+format: ## Format the code
+	cargo fmt --all
 
-test:
-	$(UV) run pytest
+check: lint test ## Run lint and tests, as CI does
 
-check: lint typecheck test
+run: web ## Serve the API and web demo at http://localhost:8000
+	PORT=$(PORT) cargo run --release -p community-pulse-server
 
-demo:
-	@echo "Starting Community Pulse demo..."
-	@echo ""
-	@echo "Run these commands in separate terminals:"
-	@echo "  Terminal 1: make demo-api    # Starts backend at http://localhost:8001"
-	@echo "  Terminal 2: make demo-mobile # Starts frontend at http://localhost:8081"
-	@echo ""
-	@echo "Then open http://localhost:8081 in your browser."
-	@echo ""
-	@echo "API docs available at http://localhost:8001/docs"
+dev-api: ## Run the API for use with dev-web
+	cargo run -p community-pulse-server
 
-# Demo targets are blocking; run in separate shells/tmux panes.
-demo-api:
-	$(UV) run uvicorn $(APP_MODULE) --reload --host 0.0.0.0 --port 8001
+dev-web: ## Serve the web demo with live reload at http://localhost:8080
+	cd crates/web && trunk serve
 
-demo-mobile:
-	@if [ -d "$(MOBILE_DIR)" ]; then \
-		cd "$(MOBILE_DIR)" && $(NPM) start; \
-	else \
-		echo "No $(MOBILE_DIR) directory found; skipping"; \
-	fi
+docker-build: ## Build the production image
+	docker build -t community-pulse .
 
-hooks:
-	@mkdir -p "$(PRE_COMMIT_HOME)"
-	PRE_COMMIT_HOME="$(PRE_COMMIT_HOME)" VIRTUALENV_APP_DATA="$(VIRTUALENV_APP_DATA)" $(UV) run pre-commit install --install-hooks --hook-type pre-commit --hook-type pre-push --hook-type commit-msg
+docker-run: docker-build ## Run the production image
+	docker run --rm -p $(PORT):8000 community-pulse
 
-hooks-clean:
-	@mkdir -p "$(PRE_COMMIT_HOME)"
-	PRE_COMMIT_HOME="$(PRE_COMMIT_HOME)" VIRTUALENV_APP_DATA="$(VIRTUALENV_APP_DATA)" $(UV) run pre-commit uninstall
+hooks: ## Install the pre-commit and pre-push hooks
+	pre-commit install --hook-type pre-commit --hook-type pre-push
 
-build:
-	$(UV) build
-
-clean:
-	-rm -rf .venv .mypy_cache .pytest_cache .ruff_cache htmlcov coverage.xml
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Quick targets for rapid development iteration
-# ─────────────────────────────────────────────────────────────────────────────
-
-quick-check: lint
-	@echo "Quick check passed (lint only)"
-
-unit-test:
-	$(UV) run pytest -m "unit and not slow and not integration" --tb=short
-
-integration-test:
-	$(UV) run pytest -m "integration" --tb=short
-
-coverage:
-	@if [ -d htmlcov ]; then \
-		xdg-open htmlcov/index.html 2>/dev/null || open htmlcov/index.html 2>/dev/null || echo "Open htmlcov/index.html in browser"; \
-	else \
-		echo "No coverage report found. Run 'make test' first."; \
-	fi
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Data and Docker targets
-# ─────────────────────────────────────────────────────────────────────────────
-
-docker-build:
-	docker build -t community-pulse:latest .
-
-docker-run: docker-build
-	docker run --rm -p 8001:8001 --env-file .env community-pulse:latest
-
-# ─────────────────────────────────────────────────────────────────────────────
-# CI target - mirrors what runs in GitHub Actions
-# ─────────────────────────────────────────────────────────────────────────────
-
-ci:
-	@echo "Running CI pipeline..."
-	$(UV) run ruff format --check $(PY_SRC)
-	$(MAKE) check
-	@echo "CI pipeline passed!"
+clean: ## Remove build output
+	cargo clean
+	rm -rf crates/web/dist

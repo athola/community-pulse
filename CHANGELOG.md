@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0]
+
+The project is now a Rust library with a Rust server and a Leptos demo.
+
+### Added
+- `community-pulse` library crate. Scores match the Python version.
+- Graph view on phones, by touch or keyboard.
+- `clusters` in `/pulse/graph` are now connected groups of topics. They used to
+  be the top three topics.
+- Topics include `pulse_rank` and `mention_rank`.
+
+### Changed
+- The server computes one result every two minutes and shares it. Each request
+  used to fetch 100 stories again.
+- Topics are identified by `slug`. `id` is gone, and edges refer to slugs.
+- Edges have `shared_posts` only; `weight` was the same number.
+- All edges above `min_edge_weight` are returned, strongest first. Only the first
+  15 were returned before.
+- `/pulse/live/compare` is now `/pulse/compare`.
+- When Hacker News is down, the API serves its last result with a warning, or
+  `503`. It used to return invented topics.
+- Post text is read up to 100,000 characters. A swapped argument had limited it
+  to 1,000.
+
+### Removed
+- `/pulse/live`, which duplicated `/pulse/current`, and `num_stories`.
+- `snapshot_id` and `data_source` from responses.
+- PostgreSQL, its seed scripts and its backup workflow. No API code used them.
+- Per-client rate limits. They protected Hacker News, which is now called at most
+  once per refresh.
+- CORS settings. The server hosts the demo itself.
+- `PULSE_*` threshold variables. They are constants in the library.
+
+### Security
+- The backup workflow published database dumps as GitHub releases.
+
 ## [0.1.7] - 2025-12-24
 
 ### Fixed

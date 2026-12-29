@@ -1,5 +1,9 @@
 # TrendForge Case Study Response
 
+> **Archived.** This describes the v0.1 prototype in Python and React Native.
+> For the current design see the [README](../../README.md) and
+> [scoring notes](../math.md).
+
 **Case Study 2: Community Pulse**
 
 This document addresses each question from the TrendForge engineering challenge, explaining our design decisions and how they're implemented in the POC.
