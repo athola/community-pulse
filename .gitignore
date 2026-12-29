@@ -63,3 +63,6 @@ docs/plans/
 
 # Misc
 commit_msg.txt
+
+# Rust
+target/
