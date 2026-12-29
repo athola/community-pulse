@@ -8,7 +8,12 @@ RUN curl -fsSL --retry 5 --retry-all-errors -o /tmp/trunk.tar.gz \
     && echo "$TRUNK_SHA256  /tmp/trunk.tar.gz" | sha256sum --check \
     && tar -xzf /tmp/trunk.tar.gz -C /usr/local/bin
 
+# The image's own toolchain is used, so rust-toolchain.toml is not copied.
+RUN rustup target add wasm32-unknown-unknown
+
 COPY . .
+ENV CARGO_NET_RETRY=10
+RUN cargo fetch --locked
 RUN cd crates/web && trunk build --release --locked
 RUN cargo build --release --locked -p community-pulse-server
 
