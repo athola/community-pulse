@@ -89,8 +89,9 @@ const TOPICS: &[TopicDef] = &[
 
 /// Topics mentioned in a post, each at most once.
 pub(crate) fn extract(title: &str, content: &str) -> impl Iterator<Item = &'static TopicDef> {
+    // Patterns such as " go " need a space at both ends of the text too.
     let text = format!(
-        "{} {}",
+        " {} {} ",
         truncate(title, MAX_TITLE_CHARS),
         truncate(content, MAX_CONTENT_CHARS)
     )
@@ -119,6 +120,13 @@ mod tests {
         assert_eq!(slugs("PYTHON tips", "uses SQLite"), ["python", "database"]);
         assert!(slugs("", "").is_empty());
         assert!(slugs("Gardening notes", "").is_empty());
+    }
+
+    #[test]
+    fn matches_whole_words_at_either_end() {
+        assert_eq!(slugs("Go 1.30 released", ""), ["golang"]);
+        assert_eq!(slugs("Why I moved to Go", ""), ["golang"]);
+        assert_eq!(slugs("Weekend project", "written in Go"), ["golang"]);
     }
 
     #[test]

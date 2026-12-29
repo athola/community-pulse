@@ -12,7 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 The project is now a Rust library with a Rust server and a Leptos demo.
 
 ### Added
-- `community-pulse` library crate. Scores match the Python version.
+- `community-pulse` library crate. Its scores match the Python version, apart
+  from the topic matching changes below.
 - Graph view on phones, by touch or keyboard.
 - `clusters` in `/pulse/graph` are now connected groups of topics. They used to
   be the top three topics.
@@ -30,6 +31,8 @@ The project is now a Rust library with a Rust server and a Leptos demo.
   `503`. It used to return invented topics.
 - Post text is read up to 100,000 characters. A swapped argument had limited it
   to 1,000.
+- Keywords match at the very start and end of a post, such as a title ending in
+  "Go".
 
 ### Removed
 - `/pulse/live`, which duplicated `/pulse/current`, and `num_stories`.
