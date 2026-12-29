@@ -1,10 +1,12 @@
-FROM rust:1-slim-bookworm AS build
+FROM rust:1-bookworm AS build
 WORKDIR /src
 
-ADD --checksum=sha256:755255661b7742c87dcf7f966d71c5b0b36cc45ab937305f3a5d297c46f5e797 \
-    https://github.com/trunk-rs/trunk/releases/download/v0.22.3/trunk-x86_64-unknown-linux-gnu.tar.gz \
-    /tmp/trunk.tar.gz
-RUN tar -xzf /tmp/trunk.tar.gz -C /usr/local/bin
+ARG TRUNK_VERSION=v0.22.3
+ARG TRUNK_SHA256=755255661b7742c87dcf7f966d71c5b0b36cc45ab937305f3a5d297c46f5e797
+RUN curl -fsSL --retry 5 --retry-all-errors -o /tmp/trunk.tar.gz \
+        "https://github.com/trunk-rs/trunk/releases/download/$TRUNK_VERSION/trunk-x86_64-unknown-linux-gnu.tar.gz" \
+    && echo "$TRUNK_SHA256  /tmp/trunk.tar.gz" | sha256sum --check \
+    && tar -xzf /tmp/trunk.tar.gz -C /usr/local/bin
 
 COPY . .
 RUN cd crates/web && trunk build --release --locked
