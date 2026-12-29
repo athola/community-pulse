@@ -20,7 +20,7 @@ Community Pulse ranks topics by combining five signals:
 ## Architecture
 
 ```
-React Native Web (Expo) -> FastAPI -> Supabase (PostgreSQL + pg_graphql)
+React Native Web (Expo) -> FastAPI -> Render (PostgreSQL)
                                    -> rustworkx (graph analysis)
 ```
 
@@ -149,7 +149,7 @@ Run the CI pipeline locally before pushing:
 make ci  # Format check + lint + typecheck + test
 ```
 
-The workflows gracefully skip Supabase deployment steps when secrets are not configured.
+The workflows deploy to Render when connected to your GitHub repository.
 
 ## Deployment
 
@@ -169,21 +169,19 @@ docker run -p 8000:8000 community-pulse
 curl http://localhost:8000/health
 ```
 
-### Supabase (Database)
-
-See [docs/supabase-setup.md](docs/supabase-setup.md) for complete setup instructions covering:
-- Project creation and configuration
-- GitHub Actions secrets setup
-- Local development with Supabase CLI
-- Database migrations
-
-### Render (API + Frontend)
+### Render (Full Stack)
 
 Deploy using the included `render.yaml` blueprint:
 
-1. Connect your GitHub repository
-2. Set `DATABASE_URL` from Supabase
-3. Deploy
+1. Go to [dashboard.render.com](https://dashboard.render.com)
+2. New → Blueprint → Connect your GitHub repository
+3. Select `render.yaml` and deploy
+
+This creates:
+- **Web Service**: FastAPI backend (auto-deploys on push to main)
+- **PostgreSQL**: Free tier database (90-day expiration, weekly backups via GitHub Actions)
+
+See [docs/render-setup.md](docs/render-setup.md) for complete setup instructions.
 
 ## Project Structure
 
@@ -216,9 +214,9 @@ frontend/
 - **Backend**: Python 3.12, FastAPI, SQLAlchemy 2.0, Pydantic v2
 - **Graph Analysis**: rustworkx (Rust-powered NetworkX alternative)
 - **Frontend**: React Native Web, Expo Router, TanStack Query, react-force-graph-2d
-- **Database**: PostgreSQL via Supabase (includes pg_graphql)
-- **CI/CD**: GitHub Actions (lint, test, build, release), Docker multi-stage builds
-- **Deployment**: GitHub Container Registry (Docker), Render (API + static), Supabase (database + functions)
+- **Database**: PostgreSQL via Render
+- **CI/CD**: GitHub Actions (lint, test, build, release, database backup), Docker multi-stage builds
+- **Deployment**: Render (API + database), GitHub Container Registry (Docker images)
 
 ## License
 

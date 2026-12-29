@@ -1,0 +1,29 @@
+# Render Blueprint for Community Pulse
+# This file defines the infrastructure for deploying on Render
+# See: https://render.com/docs/blueprint-spec
+
+services:
+  # Web Service - FastAPI Application
+  - type: web
+    name: community-pulse
+    runtime: python
+    plan: free
+    buildCommand: "pip install uv && uv sync --frozen"
+    startCommand: "python scripts/start.py"
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: community-pulse-db
+          property: connectionString
+    healthCheckPath: /health
+    autoDeploy: true
+    branch: main
+
+databases:
+  # PostgreSQL Database - Free Tier (1GB, 90-day expiration)
+  - name: community-pulse-db
+    plan: free
+    databaseName: community_pulse
+    user: pulse
