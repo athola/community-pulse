@@ -3,8 +3,10 @@
 mod api;
 mod baseline;
 mod hn;
+mod limit;
 mod service;
 
 pub use api::router;
 pub use hn::HackerNews;
-pub use service::PulseService;
+pub use limit::RateLimit;
+pub use service::{PulseService, Schedule};

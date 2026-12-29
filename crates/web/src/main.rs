@@ -39,6 +39,7 @@ async fn fetch_pulse() -> Result<GraphResponse, String> {
             .json()
             .await
             .map_err(|_| "The server sent an unexpected reply.".into()),
+        429 => Err("Too many requests. Try again in a minute.".into()),
         503 => Err("Hacker News is unavailable right now.".into()),
         status => Err(format!("The server returned an error ({status}).")),
     }

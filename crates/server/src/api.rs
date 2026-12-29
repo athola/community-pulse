@@ -1,10 +1,13 @@
 //! Routes and handlers.
 
+use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
 
+use axum::extract::connect_info::IntoMakeServiceWithConnectInfo;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
+use axum::middleware::from_fn_with_state;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
@@ -15,22 +18,31 @@ use tower_http::compression::CompressionLayer;
 use tower_http::services::ServeDir;
 use tower_http::trace::TraceLayer;
 
+use crate::limit::{self, RateLimit};
 use crate::service::{Latest, PulseService, Unavailable};
 
 const MAX_TOPICS: usize = 100;
 const STALE_WARNING: &str = "Hacker News could not be reached. Showing the last data received.";
 
 /// Builds the app: the API, plus the web demo from `web_dir` at the root.
-pub fn router(service: Arc<PulseService>, web_dir: &Path) -> Router {
+///
+/// `limit` applies to the pulse endpoints only, so health checks always work.
+pub fn router(
+    service: PulseService,
+    limit: RateLimit,
+    web_dir: &Path,
+) -> IntoMakeServiceWithConnectInfo<Router, SocketAddr> {
     Router::new()
-        .route("/health", get(health))
         .route("/pulse/current", get(current))
         .route("/pulse/graph", get(graph))
         .route("/pulse/compare", get(compare))
+        .route_layer(from_fn_with_state(Arc::new(limit), limit::enforce))
+        .route("/health", get(health))
         .with_state(service)
         .fallback_service(ServeDir::new(web_dir))
         .layer(CompressionLayer::new())
         .layer(TraceLayer::new_for_http())
+        .into_make_service_with_connect_info()
 }
 
 impl IntoResponse for Unavailable {
@@ -67,7 +79,7 @@ impl Default for CurrentParams {
 }
 
 async fn current(
-    State(service): State<Arc<PulseService>>,
+    State(service): State<PulseService>,
     Query(params): Query<CurrentParams>,
 ) -> Result<Json<PulseResponse>, Unavailable> {
     let latest = service.latest().await?;
@@ -100,7 +112,7 @@ impl Default for GraphParams {
 }
 
 async fn graph(
-    State(service): State<Arc<PulseService>>,
+    State(service): State<PulseService>,
     Query(params): Query<GraphParams>,
 ) -> Result<Json<GraphResponse>, Unavailable> {
     let latest = service.latest().await?;
@@ -119,9 +131,7 @@ async fn graph(
     }))
 }
 
-async fn compare(
-    State(service): State<Arc<PulseService>>,
-) -> Result<Json<RankComparison>, Unavailable> {
+async fn compare(State(service): State<PulseService>) -> Result<Json<RankComparison>, Unavailable> {
     let latest = service.latest().await?;
     Ok(Json(compare_rankings(&latest.reading.pulse.topics)))
 }

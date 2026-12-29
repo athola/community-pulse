@@ -1,20 +1,19 @@
-//! Computes the pulse at most once per refresh interval, for all callers.
+//! Keeps a current pulse in memory, renewed in the background.
 
+use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use community_pulse::{Pulse, compute};
-use tokio::sync::Mutex;
-use tokio::time::Instant;
+use futures_util::FutureExt;
+use tokio::sync::watch;
 
 use crate::baseline::BaselineStore;
 use crate::hn::HackerNews;
 
 const STORIES: usize = 100;
-const REFRESH_AFTER: Duration = Duration::from_secs(120);
-const RETRY_AFTER: Duration = Duration::from_secs(15);
 
 /// A computed pulse and when its posts were fetched.
 #[derive(Debug)]
@@ -31,98 +30,101 @@ pub struct Latest {
 }
 
 /// No reading has ever succeeded and the source is failing.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct Unavailable;
 
-struct State {
-    latest: Option<Latest>,
-    next_refresh: Instant,
-    baseline: BaselineStore,
+/// How long to wait before fetching again.
+#[derive(Clone, Copy, Debug)]
+pub struct Schedule {
+    pub after_success: Duration,
+    pub after_failure: Duration,
 }
 
+impl Default for Schedule {
+    fn default() -> Self {
+        Self {
+            after_success: Duration::from_secs(120),
+            after_failure: Duration::from_secs(15),
+        }
+    }
+}
+
+/// `None` until the first fetch has finished.
+type Status = Option<Result<Latest, Unavailable>>;
+
+/// A handle to the latest reading. Refreshing stops when all clones are dropped.
+#[derive(Clone)]
 pub struct PulseService {
-    source: HackerNews,
-    state: Mutex<State>,
+    status: watch::Receiver<Status>,
 }
 
 impl PulseService {
-    pub fn new(source: HackerNews, baseline_path: PathBuf) -> Self {
-        Self {
-            source,
-            state: Mutex::new(State {
-                latest: None,
-                next_refresh: Instant::now(),
-                baseline: BaselineStore::open(baseline_path),
-            }),
-        }
+    /// Starts fetching at once. Must be called within a Tokio runtime.
+    pub fn start(source: HackerNews, baseline_path: PathBuf, schedule: Schedule) -> Self {
+        let (sender, status) = watch::channel(None);
+        let baseline = BaselineStore::open(baseline_path);
+        tokio::spawn(keep_fresh(source, baseline, schedule, sender));
+        Self { status }
     }
 
-    /// Returns the current reading, refreshing it first if it is due.
-    ///
-    /// If the source fails, the previous reading is served as stale. The work
-    /// runs in its own task: a client that disconnects must not cancel a
-    /// refresh, or aborted requests could bypass the refresh interval.
-    pub async fn latest(self: &Arc<Self>) -> Result<Latest, Unavailable> {
-        let service = Arc::clone(self);
-        tokio::spawn(async move { service.refresh_if_due().await })
+    /// Returns the latest reading. Waits only if the first fetch is unfinished.
+    pub async fn latest(&self) -> Result<Latest, Unavailable> {
+        let mut status = self.status.clone();
+        status
+            .wait_for(Option::is_some)
             .await
+            .ok()
+            .and_then(|status| status.clone())
             .unwrap_or(Err(Unavailable))
-    }
-
-    /// Holds the lock while refreshing, so simultaneous requests share a fetch.
-    async fn refresh_if_due(&self) -> Result<Latest, Unavailable> {
-        let mut state = self.state.lock().await;
-        if Instant::now() >= state.next_refresh {
-            match self.source.top_stories(STORIES).await {
-                Ok(posts) => {
-                    let captured_at = Utc::now();
-                    let pulse = compute(&posts, &state.baseline.mentions());
-                    state.baseline.update(&pulse.topics, captured_at);
-                    tracing::info!(
-                        posts = posts.len(),
-                        topics = pulse.topics.len(),
-                        "refreshed"
-                    );
-                    state.latest = Some(Latest {
-                        reading: Arc::new(Reading { pulse, captured_at }),
-                        stale: false,
-                    });
-                    state.next_refresh = Instant::now() + REFRESH_AFTER;
-                }
-                Err(error) => {
-                    tracing::error!(%error, "could not fetch stories");
-                    if let Some(latest) = &mut state.latest {
-                        latest.stale = true;
-                    }
-                    state.next_refresh = Instant::now() + RETRY_AFTER;
-                }
-            }
-        }
-        state.latest.clone().ok_or(Unavailable)
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn serves_the_last_reading_as_stale_when_a_refresh_fails() {
-        let dir = tempfile::tempdir().unwrap();
-        // An invalid URL fails every request without using the network.
-        let source = HackerNews::with_base_url("invalid").unwrap();
-        let service = Arc::new(PulseService::new(source, dir.path().join("baseline.json")));
-        let captured_at = Utc::now();
-        service.state.lock().await.latest = Some(Latest {
-            reading: Arc::new(Reading {
-                pulse: Pulse::default(),
-                captured_at,
-            }),
-            stale: false,
-        });
-
-        let latest = service.latest().await.unwrap();
-        assert!(latest.stale);
-        assert_eq!(latest.reading.captured_at, captured_at);
+async fn keep_fresh(
+    source: HackerNews,
+    mut baseline: BaselineStore,
+    schedule: Schedule,
+    status: watch::Sender<Status>,
+) {
+    loop {
+        // A panic counts as a failed refresh. It must not end the loop, or the
+        // last reading would be served as current forever.
+        let refreshed = AssertUnwindSafe(refresh(&source, &mut baseline))
+            .catch_unwind()
+            .await
+            .unwrap_or(None);
+        let wait = if let Some(reading) = refreshed {
+            status.send_replace(Some(Ok(Latest {
+                reading: Arc::new(reading),
+                stale: false,
+            })));
+            schedule.after_success
+        } else {
+            status.send_modify(|status| match status {
+                Some(Ok(latest)) => latest.stale = true,
+                _ => *status = Some(Err(Unavailable)),
+            });
+            schedule.after_failure
+        };
+        tokio::select! {
+            () = status.closed() => return,
+            () = tokio::time::sleep(wait) => {}
+        }
     }
+}
+
+async fn refresh(source: &HackerNews, baseline: &mut BaselineStore) -> Option<Reading> {
+    let posts = source
+        .top_stories(STORIES)
+        .await
+        .inspect_err(|error| tracing::error!(%error, "could not fetch stories"))
+        .ok()?;
+    let captured_at = Utc::now();
+    let pulse = compute(&posts, &baseline.mentions());
+    baseline.update(&pulse.topics, captured_at);
+    tracing::info!(
+        posts = posts.len(),
+        topics = pulse.topics.len(),
+        "refreshed"
+    );
+    Some(Reading { pulse, captured_at })
 }

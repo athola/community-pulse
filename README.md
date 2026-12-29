@@ -79,15 +79,25 @@ address on the same network. The page can be added to the home screen.
 | `GET /pulse/graph?min_edge_weight=2` | Topics, the links between them, and clusters |
 | `GET /pulse/compare` | Pulse ranking beside a plain mention ranking |
 
-Results refresh at most every two minutes. If Hacker News is down, the last
-result is served with a `warning`, or `503` if there is none yet.
+The server fetches Hacker News every two minutes in the background, so requests
+wait only if the first fetch after a start is still running. If Hacker News is
+down, the last result is served with a `warning`, or `503` if there is none yet.
+
+Each client may make 120 requests a minute to the `/pulse` endpoints. After
+that it gets `429` with a `Retry-After` header.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `PORT` | `8000` | Port to listen on |
 | `WEB_DIR` | `crates/web/dist` | Built web demo |
 | `BASELINE_PATH` | `data/baseline.json` | Where earlier mention counts are kept |
+| `RATE_LIMIT` | `120` | Requests per client per minute |
+| `CLIENT_IP_HEADER` | none | Header holding the client's address |
 | `RUST_LOG` | `info` | Log filter |
+
+Set `CLIENT_IP_HEADER` behind a reverse proxy, or all visitors share one limit.
+Choose a header the proxy overwrites, such as `CF-Connecting-IP` on Cloudflare.
+Clients can forge any other, including the start of `X-Forwarded-For`.
 
 ## Develop
 
@@ -105,7 +115,9 @@ make hooks               # install git hooks (needs pre-commit)
 [`render.yaml`](render.yaml) deploys the Docker image to
 [Render](https://dashboard.render.com): choose New, then Blueprint, and select
 this repository. Render's free disk is temporary, so each deploy starts a new
-baseline.
+baseline. The blueprint reads client addresses from `CF-Connecting-IP`, which
+Render does not document. If the log says "no client address in header", change
+`CLIENT_IP_HEADER`.
 
 Pushing a new version in `Cargo.toml` to `master` creates a tag. A tag builds
 the Docker image and a GitHub release.

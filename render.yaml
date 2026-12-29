@@ -7,3 +7,7 @@ services:
     healthCheckPath: /health
     autoDeploy: true
     branch: master
+    envVars:
+      # Render is behind Cloudflare, which overwrites this header.
+      - key: CLIENT_IP_HEADER
+        value: CF-Connecting-IP

@@ -1,15 +1,17 @@
 //! Runs the real router against a local stand-in for the Hacker News API.
 
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
+use axum::extract::connect_info::IntoMakeServiceWithConnectInfo;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
 use community_pulse::{GraphResponse, PulseResponse, RankComparison};
-use community_pulse_server::{HackerNews, PulseService, router};
+use community_pulse_server::{HackerNews, PulseService, RateLimit, Schedule, router};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::net::TcpListener;
@@ -27,7 +29,7 @@ async fn list(State(hn): State<Arc<FakeHn>>) -> Result<Json<Vec<u64>>, StatusCod
         return Err(StatusCode::BAD_GATEWAY);
     }
     if hn.slow.load(Ordering::SeqCst) {
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        tokio::time::sleep(Duration::from_millis(800)).await;
     }
     Ok(Json((1..=9).collect()))
 }
@@ -48,7 +50,7 @@ async fn item(Path(file): Path<String>) -> Result<Json<Value>, StatusCode> {
     }))
 }
 
-async fn serve(app: Router) -> String {
+async fn serve(app: IntoMakeServiceWithConnectInfo<Router, SocketAddr>) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -63,26 +65,57 @@ struct TestApp {
 
 impl TestApp {
     async fn start() -> Self {
-        let hn = Arc::new(FakeHn::default());
+        Self::start_with(FakeHn::default(), Schedule::default(), 1_000).await
+    }
+
+    async fn start_with(hn: FakeHn, schedule: Schedule, rate_limit: u32) -> Self {
+        let hn = Arc::new(hn);
         let hn_url = serve(
             Router::new()
                 .route("/topstories.json", get(list))
                 .route("/item/{file}", get(item))
-                .with_state(hn.clone()),
+                .with_state(hn.clone())
+                .into_make_service_with_connect_info(),
         )
         .await;
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("index.html"), "<title>demo</title>").unwrap();
-        let service = PulseService::new(
+        let service = PulseService::start(
             HackerNews::with_base_url(hn_url).unwrap(),
             dir.path().join("baseline.json"),
+            schedule,
         );
-        let url = serve(router(Arc::new(service), dir.path())).await;
+        let limit = RateLimit::new(
+            rate_limit.try_into().unwrap(),
+            Some("x-client".parse().unwrap()),
+        );
+        let url = serve(router(service, limit, dir.path())).await;
         Self { url, hn, dir }
     }
 
     async fn get(&self, path: &str) -> reqwest::Response {
         reqwest::get(format!("{}{path}", self.url)).await.unwrap()
+    }
+
+    async fn until(&self, done: impl Fn() -> bool) {
+        for _ in 0..500 {
+            if done() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("condition not met within 5 seconds");
+    }
+
+    async fn current_where(&self, wanted: impl Fn(&PulseResponse) -> bool) -> PulseResponse {
+        for _ in 0..500 {
+            let body = self.json("/pulse/current").await;
+            if wanted(&body) {
+                return body;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("no such response within 5 seconds");
     }
 
     async fn json<T: serde::de::DeserializeOwned>(&self, path: &str) -> T {
@@ -96,10 +129,22 @@ impl TestApp {
     }
 }
 
+fn down() -> FakeHn {
+    FakeHn {
+        down: true.into(),
+        ..FakeHn::default()
+    }
+}
+
+/// Refreshes often enough to see it happen within a test.
+const RAPID: Schedule = Schedule {
+    after_success: Duration::from_millis(50),
+    after_failure: Duration::from_millis(50),
+};
+
 #[tokio::test]
 async fn health_does_not_depend_on_hacker_news() {
-    let app = TestApp::start().await;
-    app.hn.down.store(true, Ordering::SeqCst);
+    let app = TestApp::start_with(down(), Schedule::default(), 1_000).await;
     let body: Value = app.json("/health").await;
     assert_eq!(body, json!({"status": "healthy"}));
 }
@@ -177,20 +222,37 @@ async fn simultaneous_requests_share_one_fetch() {
 }
 
 #[tokio::test]
-async fn a_disconnected_client_does_not_abort_the_refresh() {
-    let app = TestApp::start().await;
+async fn requests_do_not_wait_for_a_refresh() {
+    let app = TestApp::start_with(FakeHn::default(), RAPID, 1_000).await;
+    app.get("/pulse/current").await;
     app.hn.slow.store(true, Ordering::SeqCst);
-    let hurried = tokio::time::timeout(Duration::from_millis(100), app.get("/pulse/current"));
-    assert!(hurried.await.is_err());
+    let before = app.hn.list_requests.load(Ordering::SeqCst);
+    // Two more fetches started, so at least the second one is a slow one.
+    app.until(|| app.hn.list_requests.load(Ordering::SeqCst) >= before + 2)
+        .await;
 
-    assert_eq!(app.get("/pulse/current").await.status(), StatusCode::OK);
-    assert_eq!(app.hn.list_requests.load(Ordering::SeqCst), 1);
+    let quick = tokio::time::timeout(Duration::from_millis(400), app.get("/pulse/current"));
+    assert_eq!(quick.await.unwrap().status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn an_outage_marks_data_stale_until_it_ends() {
+    let app = TestApp::start_with(FakeHn::default(), RAPID, 100_000).await;
+    let first: PulseResponse = app.json("/pulse/current").await;
+    assert_eq!(first.warning, None);
+
+    app.hn.down.store(true, Ordering::SeqCst);
+    let stale = app.current_where(|p| p.warning.is_some()).await;
+    assert_eq!(stale.topics.len(), 3);
+
+    app.hn.down.store(false, Ordering::SeqCst);
+    let recovered = app.current_where(|p| p.warning.is_none()).await;
+    assert!(recovered.captured_at > stale.captured_at);
 }
 
 #[tokio::test]
 async fn reports_an_outage_and_does_not_hammer_the_source() {
-    let app = TestApp::start().await;
-    app.hn.down.store(true, Ordering::SeqCst);
+    let app = TestApp::start_with(down(), Schedule::default(), 1_000).await;
     for _ in 0..2 {
         let response = app.get("/pulse/current").await;
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
@@ -198,6 +260,31 @@ async fn reports_an_outage_and_does_not_hammer_the_source() {
         assert!(body["detail"].as_str().unwrap().contains("unavailable"));
     }
     assert_eq!(app.hn.list_requests.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn limits_each_client_on_pulse_endpoints_only() {
+    let app = TestApp::start_with(FakeHn::default(), Schedule::default(), 2).await;
+    let http = reqwest::Client::new();
+    let get = async |path: &str, client: &str| {
+        let request = http.get(format!("{}{path}", app.url));
+        request.header("x-client", client).send().await.unwrap()
+    };
+    assert_eq!(get("/pulse/current", "192.0.2.1").await.status(), 200);
+    assert_eq!(get("/pulse/graph", "192.0.2.1").await.status(), 200);
+
+    let refused = get("/pulse/current", "192.0.2.1").await;
+    assert_eq!(refused.status(), StatusCode::TOO_MANY_REQUESTS);
+    let wait: u64 = refused.headers()["retry-after"]
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!((1..=60).contains(&wait));
+
+    assert_eq!(get("/pulse/current", "192.0.2.2").await.status(), 200);
+    assert_eq!(get("/health", "192.0.2.1").await.status(), 200);
+    assert_eq!(get("/", "192.0.2.1").await.status(), 200);
 }
 
 #[tokio::test]
