@@ -353,6 +353,7 @@ dependencies = [
 name = "community-pulse-web"
 version = "0.2.0"
 dependencies = [
+ "chrono",
  "community-pulse",
  "console_error_panic_hook",
  "gloo-net",

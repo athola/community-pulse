@@ -1,0 +1,18 @@
+[package]
+name = "community-pulse-web"
+description = "Leptos demo for the community-pulse library"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+chrono = { workspace = true, features = ["alloc"] }
+community-pulse.workspace = true
+console_error_panic_hook = "0.1"
+gloo-net = { version = "0.6", default-features = false, features = ["http", "json"] }
+leptos = { version = "0.8", features = ["csr"] }
+
+[lints]
+workspace = true
