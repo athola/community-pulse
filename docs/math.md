@@ -75,10 +75,29 @@ A topic raised by many people outranks one pushed by a few.
 
 A cluster is a connected component of at least 3 topics.
 
-## Known limits
+## Finding topics
 
 Topics are matched by whole words from a fixed list in
-[`topics.rs`](../crates/core/src/topics.rs). Matching does not consider meaning:
-a post about rust on a car counts as Rust, and a title such as "Let It Go"
-counts as Go. "Go" and "React" need their capital letter, so "written in go" is
-missed.
+[`topics.rs`](../crates/core/src/topics.rs).
+
+Some names are also ordinary words: Go, Rust, Cargo, React and Angular. For
+these, [`sense.rs`](../crates/core/src/sense.rs) looks at the words on either
+side. The first rule that applies decides:
+
+1. A word before it that signals the technology, as in "written **in** go".
+2. A word beside it that signals something else, as in "**Pokémon** Go" or "Go
+   **wrong**".
+3. A word or number after it that signals the technology, as in "cargo
+   **build**" or "go **1.30**".
+4. Otherwise a default: Rust counts, Go, React and Angular count if capitalized,
+   and Cargo does not count.
+
+A neighbouring word is strong evidence of meaning
+([Yarowsky 1995](https://aclanthology.org/P95-1026)), but rules like these reduce
+errors without removing them. On 159 "go" titles that were not used to write the
+rules, 92% of matches were right (85% with capitalization alone) and 1 of 90
+titles about the language was missed. Typical errors are title-case verbs, as in
+"Where Did the Money Go?", and the board game.
+
+[`senses.rs`](../crates/core/tests/senses.rs) checks this on labelled titles. To
+improve a rule, add titles there first.

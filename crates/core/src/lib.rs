@@ -26,6 +26,7 @@
 mod graph;
 mod model;
 mod pulse;
+mod sense;
 mod topics;
 
 pub use model::{

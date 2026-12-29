@@ -1,15 +1,191 @@
 //! Keyword-based topic extraction.
 
+use crate::sense::{Otherwise, Sense};
+
 const MAX_TITLE_CHARS: usize = 1_000;
 const MAX_CONTENT_CHARS: usize = 100_000;
 
 pub(crate) struct TopicDef {
     pub slug: &'static str,
     pub label: &'static str,
-    /// Matched as whole words. A trailing `*` allows any ending, and a keyword
-    /// with a capital letter must match exactly, to tell "Go" from "go".
+    /// Matched as whole words, in lowercase. A trailing `*` allows any ending.
     keywords: &'static [&'static str],
+    /// Words that name this topic only in some contexts.
+    ambiguous: &'static [Sense],
 }
+
+const GO: &[Sense] = &[Sense {
+    word: "go",
+    tech_before: &["in", "from", "using", "for", "pure"],
+    other_before: &[
+        "pokemon", "pokémon", "let", "did", "it", "we", "you", "they", "i", "can", "could",
+        "should", "would", "will", "won't", "must", "might", "don't", "didn't", "no",
+    ],
+    other_after: &[
+        "to",
+        "ahead",
+        "away",
+        "back",
+        "beyond",
+        "bankrupt",
+        "broke",
+        "brrr",
+        "brrrr",
+        "dark",
+        "down",
+        "east",
+        "extinct",
+        "far",
+        "free",
+        "global",
+        "green",
+        "home",
+        "into",
+        "live",
+        "mainstream",
+        "missing",
+        "north",
+        "nowhere",
+        "off",
+        "offline",
+        "out",
+        "private",
+        "public",
+        "rogue",
+        "silent",
+        "south",
+        "the",
+        "through",
+        "up",
+        "viral",
+        "west",
+        "wild",
+        "wrong",
+        "grandmaster",
+        "ai",
+    ],
+    tech_after: &[
+        "api",
+        "app",
+        "apps",
+        "binary",
+        "code",
+        "compiler",
+        "developer",
+        "developers",
+        "lang",
+        "library",
+        "module",
+        "modules",
+        "package",
+        "packages",
+        "program",
+        "programs",
+        "runtime",
+        "sdk",
+        "server",
+        "service",
+        "toolchain",
+    ],
+    otherwise: Otherwise::TechIfCapitalized,
+}];
+
+const RUST: &[Sense] = &[
+    Sense {
+        word: "rust",
+        tech_before: &["in"],
+        other_before: &["leaf", "prevent", "remove", "removing", "stem", "wheat"],
+        other_after: &[
+            "belt", "bucket", "fungus", "movie", "proof", "removal", "remover", "shooting",
+            "stains",
+        ],
+        tech_after: &[],
+        otherwise: Otherwise::Tech,
+    },
+    Sense {
+        word: "cargo",
+        tech_before: &[],
+        other_before: &[],
+        other_after: &[],
+        tech_after: &[
+            "audit",
+            "build",
+            "clippy",
+            "crate",
+            "crates",
+            "dist",
+            "doc",
+            "features",
+            "fmt",
+            "install",
+            "lock",
+            "mutants",
+            "nextest",
+            "plugin",
+            "publish",
+            "registry",
+            "run",
+            "semver",
+            "subcommand",
+            "test",
+            "toml",
+            "workspace",
+            "workspaces",
+        ],
+        otherwise: Otherwise::NotTech,
+    },
+];
+
+const JAVASCRIPT: &[Sense] = &[
+    Sense {
+        word: "react",
+        tech_before: &["from", "in", "using"],
+        other_before: &[
+            "markets",
+            "investors",
+            "scientists",
+            "experts",
+            "people",
+            "users",
+        ],
+        other_after: &["to", "after", "angrily", "badly", "quickly"],
+        tech_after: &[
+            "app",
+            "apps",
+            "component",
+            "components",
+            "framework",
+            "hook",
+            "hooks",
+            "library",
+            "native",
+            "query",
+            "router",
+            "server",
+            "ui",
+        ],
+        otherwise: Otherwise::TechIfCapitalized,
+    },
+    Sense {
+        word: "angular",
+        tech_before: &["in", "using"],
+        other_before: &[],
+        other_after: &[
+            "acceleration",
+            "diameter",
+            "displacement",
+            "distance",
+            "frequency",
+            "momentum",
+            "position",
+            "resolution",
+            "size",
+            "velocity",
+        ],
+        tech_after: &["app", "apps", "component", "components", "framework"],
+        otherwise: Otherwise::TechIfCapitalized,
+    },
+];
 
 const TOPICS: &[TopicDef] = &[
     TopicDef {
@@ -27,23 +203,19 @@ const TOPICS: &[TopicDef] = &[
             "chatgpt*",
             "claude",
         ],
+        ambiguous: &[],
     },
     TopicDef {
         slug: "rust",
         label: "Rust",
-        keywords: &[
-            "rust",
-            "rustlang",
-            "rustc",
-            "rustup",
-            "crates.io",
-            "cargo.toml",
-        ],
+        keywords: &["rustlang", "rustc", "rustup", "crates.io", "cargo.toml"],
+        ambiguous: RUST,
     },
     TopicDef {
         slug: "python",
         label: "Python",
         keywords: &["python*", "django", "fastapi", "flask"],
+        ambiguous: &[],
     },
     TopicDef {
         slug: "javascript",
@@ -53,31 +225,33 @@ const TOPICS: &[TopicDef] = &[
             "typescript",
             "node.js",
             "nodejs",
-            "React",
             "react.js",
             "reactjs",
             "react native",
             "vue",
             "vue.js",
             "vuejs",
-            "Angular",
             "angularjs",
         ],
+        ambiguous: JAVASCRIPT,
     },
     TopicDef {
         slug: "golang",
         label: "Go",
-        keywords: &["golang", "Go", "go1.*"],
+        keywords: &["golang", "go1.*"],
+        ambiguous: GO,
     },
     TopicDef {
         slug: "database",
         label: "Databases",
         keywords: &["postgres*", "mysql", "sqlite*", "mongodb", "redis"],
+        ambiguous: &[],
     },
     TopicDef {
         slug: "cloud",
         label: "Cloud / Infrastructure",
         keywords: &["aws", "azure", "gcp", "kubernetes", "k8s", "docker*"],
+        ambiguous: &[],
     },
     TopicDef {
         slug: "security",
@@ -92,6 +266,7 @@ const TOPICS: &[TopicDef] = &[
             "exploit*",
             "breach*",
         ],
+        ambiguous: &[],
     },
     TopicDef {
         slug: "startup",
@@ -106,6 +281,7 @@ const TOPICS: &[TopicDef] = &[
             "funding",
             "series a",
         ],
+        ambiguous: &[],
     },
     TopicDef {
         slug: "open-source",
@@ -118,6 +294,7 @@ const TOPICS: &[TopicDef] = &[
             "gitlab",
             "foss",
         ],
+        ambiguous: &[],
     },
 ];
 
@@ -130,10 +307,8 @@ pub(crate) fn extract(title: &str, content: &str) -> impl Iterator<Item = &'stat
     );
     let lowercase = text.to_lowercase();
     TOPICS.iter().filter(move |topic| {
-        topic.keywords.iter().any(|keyword| {
-            let exact_case = keyword.contains(char::is_uppercase);
-            mentions(if exact_case { &text } else { &lowercase }, keyword)
-        })
+        topic.keywords.iter().any(|k| mentions(&lowercase, k))
+            || topic.ambiguous.iter().any(|sense| sense.found_in(&text))
     })
 }
 
@@ -198,6 +373,34 @@ mod tests {
         assert!(slugs("Ready to go back", "I'd rather go home").is_empty());
         assert!(slugs("How cells react to heat", "").is_empty());
         assert!(slugs("Cargo ship runs aground", "angular momentum").is_empty());
+    }
+
+    #[test]
+    fn neighbours_decide_what_an_ambiguous_word_means() {
+        for title in [
+            "Pokémon Go turns ten",
+            "What Could Go Wrong?",
+            "My go-to editor",
+            "GO-LoW observatory",
+            "Life in the Rust Belt",
+            "Cargo cult science",
+        ] {
+            assert!(slugs(title, "").is_empty(), "{title}");
+        }
+        for (title, slug) in [
+            ("A parser written in go", "golang"),
+            ("Moving our services to Go", "golang"),
+            ("Go’s panic and recover", "golang"),
+            ("go 1.30 is out", "golang"),
+            ("Why cargo build is slow", "rust"),
+            ("cargo-mutants finds weak tests", "rust"),
+            ("A react component library", "javascript"),
+        ] {
+            assert_eq!(slugs(title, ""), [slug], "{title}");
+        }
+        // Punctuation separates phrases, and one clear use is enough.
+        assert_eq!(slugs("Learn Go. To begin, read this", ""), ["golang"]);
+        assert_eq!(slugs("Ready to go? Try Go", ""), ["golang"]);
     }
 
     #[test]
