@@ -66,8 +66,11 @@ fn matches_python_reference() {
                 got.centrality,
                 want.centrality
             );
+            // Python left this empty for topics missing from the baseline.
+            let emerging = (!case.previous.is_empty()).then_some(2.0);
             assert_eq!(
-                got.temporal_velocity, want.temporal_velocity,
+                got.temporal_velocity,
+                want.temporal_velocity.or(emerging),
                 "{at}: temporal velocity"
             );
             assert_eq!(got.mention_count, want.mention_count, "{at}: mentions");

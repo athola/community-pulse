@@ -4,6 +4,9 @@
 //! a weighted blend of popularity, graph centrality and author diversity. The
 //! crate does no I/O, so it runs the same on a server and in the browser.
 //!
+//! It recognises ten fixed technology topics, such as Rust, databases and
+//! security. Posts about anything else are counted but name no topic.
+//!
 //! ```
 //! use community_pulse::{Baseline, Post, compute};
 //!
@@ -33,4 +36,4 @@ pub use model::{
     Baseline, Cluster, Edge, GraphResponse, Post, Pulse, PulseResponse, RankChange, RankComparison,
     SamplePost, Topic,
 };
-pub use pulse::{compare_rankings, compute, pulse_score};
+pub use pulse::{compare_rankings, compute};

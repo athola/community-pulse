@@ -93,7 +93,7 @@ const GO: &[Sense] = &[Sense {
 const RUST: &[Sense] = &[
     Sense {
         word: "rust",
-        tech_before: &["in"],
+        tech_before: &[],
         other_before: &["leaf", "prevent", "remove", "removing", "stem", "wheat"],
         other_after: &[
             "belt", "bucket", "fungus", "movie", "proof", "removal", "remover", "shooting",
@@ -308,7 +308,10 @@ pub(crate) fn extract(title: &str, content: &str) -> impl Iterator<Item = &'stat
     let lowercase = text.to_lowercase();
     TOPICS.iter().filter(move |topic| {
         topic.keywords.iter().any(|k| mentions(&lowercase, k))
-            || topic.ambiguous.iter().any(|sense| sense.found_in(&text))
+            || topic.ambiguous.iter().any(|sense| {
+                // The first check is cheap and rules out most posts.
+                mentions(&lowercase, sense.word) && sense.found_in(&text)
+            })
     })
 }
 
@@ -382,6 +385,11 @@ mod tests {
             "What Could Go Wrong?",
             "My go-to editor",
             "GO-LoW observatory",
+            "Tools for go-to-market teams",
+            "NASA waits for go-ahead",
+            "Plan to go 100% renewable",
+            "Jobs return in Rust Belt towns",
+            "Removing rust from old tools",
             "Life in the Rust Belt",
             "Cargo cult science",
         ] {

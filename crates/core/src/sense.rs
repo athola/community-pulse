@@ -35,20 +35,30 @@ impl Sense {
                 let before = i.checked_sub(1).map(|b| &words[b]);
                 let before = before.filter(|b| b.adjoins(word, text));
                 let after = words.get(i + 1).filter(|a| word.adjoins(a, text));
-                self.is_tech(word, before, after)
+                self.is_tech(text, word, before, after)
             }
         })
     }
 
-    fn is_tech(&self, word: &Word, before: Option<&Word>, after: Option<&Word>) -> bool {
+    fn is_tech(
+        &self,
+        text: &str,
+        word: &Word,
+        before: Option<&Word>,
+        after: Option<&Word>,
+    ) -> bool {
         let any = |neighbour: Option<&Word>, list: &[&str]| {
             neighbour.is_some_and(|n| list.iter().any(|entry| n.is(entry)))
         };
-        if any(before, self.tech_before) {
+        // "Go-to" and "go-ahead" are single words, whatever comes before them.
+        let compound = after.filter(|a| word.hyphenated(a, text));
+        if any(compound, self.other_after) {
+            false
+        } else if any(before, self.tech_before) {
             true
         } else if any(before, self.other_before) || any(after, self.other_after) {
             false
-        } else if any(after, self.tech_after) || after.is_some_and(Word::is_number) {
+        } else if any(after, self.tech_after) || after.is_some_and(|a| a.is_version(text)) {
             true
         } else {
             match self.otherwise {
@@ -78,14 +88,24 @@ impl Word<'_> {
             && !self.text.chars().skip(1).any(char::is_uppercase)
     }
 
-    fn is_number(&self) -> bool {
-        self.text.starts_with(|c: char| c.is_ascii_digit())
+    /// "1.30", but not "100" as in "go 100% renewable".
+    fn is_version(&self, text: &str) -> bool {
+        let digit = |s: &str| s.starts_with(|c: char| c.is_ascii_digit());
+        let rest = &text[self.start + self.text.len()..];
+        digit(self.text) && rest.strip_prefix('.').is_some_and(digit)
+    }
+
+    fn gap<'t>(&self, next: &Word, text: &'t str) -> &'t str {
+        &text[self.start + self.text.len()..next.start]
+    }
+
+    fn hyphenated(&self, next: &Word, text: &str) -> bool {
+        self.gap(next, text) == "-"
     }
 
     /// Only spaces or a hyphen lie between them: other punctuation ends a phrase.
     fn adjoins(&self, next: &Word, text: &str) -> bool {
-        let gap = &text[self.start + self.text.len()..next.start];
-        gap == "-" || gap.chars().all(|c| c == ' ')
+        self.hyphenated(next, text) || self.gap(next, text).chars().all(|c| c == ' ')
     }
 }
 

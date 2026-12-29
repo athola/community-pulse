@@ -26,8 +26,11 @@ popularity, not growth over time. The cap at 3 stops one dominant topic from
 filling the score on volume alone.
 
 `temporal_velocity` is growth over time: current mentions divided by the
-baseline's. It is reported but does not affect the score. A topic whose baseline
-is zero gets 2. The server replaces its baseline once it is an hour old.
+baseline's. It is reported but does not affect the score. A topic that the
+baseline does not mention gets 2. Without a baseline there is no value.
+
+The server replaces its baseline once it is an hour old. Trends therefore start
+again from 1 every hour, and are most telling just before that.
 
 ## Topic graph
 
@@ -40,10 +43,11 @@ Topics with no links score 0 on all three measures.
 A topic scores highly when its neighbours do. Power iteration runs on `A + I`
 from a vector of ones until the total change is below `n * 1e-6`, with the result
 scaled to an L2 norm of 1. Plain `A` would never settle on bipartite graphs, such
-as a star. If 100 iterations are not enough, all scores are 0.
+as a star. If 1000 iterations are not enough, the last estimate is used.
 
 In a graph of several separate groups, only the group with the largest
-eigenvalue keeps a score above 0.
+eigenvalue keeps a score well above 0. This takes a few hundred iterations when
+two groups are similar.
 
 ### Betweenness centrality
 
@@ -84,12 +88,13 @@ Some names are also ordinary words: Go, Rust, Cargo, React and Angular. For
 these, [`sense.rs`](../crates/core/src/sense.rs) looks at the words on either
 side. The first rule that applies decides:
 
-1. A word before it that signals the technology, as in "written **in** go".
-2. A word beside it that signals something else, as in "**Pokémon** Go" or "Go
+1. A hyphenated word that is not the technology, as in "go**-to**".
+2. A word before it that signals the technology, as in "written **in** go".
+3. A word beside it that signals something else, as in "**Pokémon** Go" or "Go
    **wrong**".
-3. A word or number after it that signals the technology, as in "cargo
+4. A word or version after it that signals the technology, as in "cargo
    **build**" or "go **1.30**".
-4. Otherwise a default: Rust counts, Go, React and Angular count if capitalized,
+5. Otherwise a default: Rust counts, Go, React and Angular count if capitalized,
    and Cargo does not count.
 
 A neighbouring word is strong evidence of meaning

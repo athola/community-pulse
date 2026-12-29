@@ -1,11 +1,12 @@
 //! Centrality on a small, unweighted, undirected graph.
 //!
-//! Each routine matches the rustworkx one the project used before, including
-//! tolerances and iteration limits, so scores did not change with the port.
+//! Each routine matches the rustworkx one the project used before, except that
+//! slow convergence gives the best estimate so far instead of no answer.
 
 use std::collections::VecDeque;
 
-const MAX_ITERATIONS: usize = 100;
+/// Two groups of similar size need a few hundred iterations.
+const MAX_ITERATIONS: usize = 1000;
 const TOLERANCE: f64 = 1e-6;
 const DAMPING: f64 = 0.85;
 
@@ -76,7 +77,7 @@ impl Graph {
         score
     }
 
-    /// Eigenvector centrality with unit L2 norm, or zeros if it won't converge.
+    /// Eigenvector centrality with unit L2 norm.
     ///
     /// Iterates on A + I. Plain A oscillates forever on bipartite graphs such
     /// as a star.
@@ -93,13 +94,13 @@ impl Graph {
             let norm = x.iter().map(|v| v * v).sum::<f64>().sqrt();
             x.iter_mut().for_each(|v| *v /= norm);
             if change(&x, &last) < n as f64 * TOLERANCE {
-                return x;
+                break;
             }
         }
-        vec![0.0; n]
+        x
     }
 
-    /// PageRank summing to 1, or a uniform rank if it won't converge.
+    /// PageRank summing to 1.
     ///
     /// Callers must not leave nodes without edges.
     pub fn pagerank(&self) -> Vec<f64> {
@@ -115,10 +116,10 @@ impl Graph {
                 }
             }
             if change(&rank, &last) < n as f64 * TOLERANCE {
-                return rank;
+                break;
             }
         }
-        vec![uniform; n]
+        rank
     }
 
     /// Connected components, each with its nodes in ascending order.

@@ -23,6 +23,7 @@ pub struct Post {
 
 /// A post shown as an example of a topic.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct SamplePost {
     pub id: String,
     pub title: String,
@@ -45,6 +46,7 @@ impl From<&Post> for SamplePost {
 
 /// A topic and its computed metrics.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Topic {
     pub slug: String,
     pub label: String,
@@ -67,6 +69,7 @@ pub struct Topic {
 
 /// Two topics that appear in the same posts, identified by slug.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Edge {
     pub source: String,
     pub target: String,
@@ -75,6 +78,7 @@ pub struct Edge {
 
 /// A connected group of topics.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Cluster {
     pub topics: Vec<String>,
     /// Mean velocity of the member topics.
@@ -83,6 +87,7 @@ pub struct Cluster {
 
 /// The result of analysing one batch of posts.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Pulse {
     /// Topics in descending pulse score order.
     pub topics: Vec<Topic>,
@@ -106,7 +111,9 @@ pub struct PulseResponse {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct GraphResponse {
     pub nodes: Vec<Topic>,
+    /// Edges with at least the requested number of shared posts.
     pub edges: Vec<Edge>,
+    /// Groups formed by all edges, including any left out of `edges`.
     pub clusters: Vec<Cluster>,
     pub captured_at: DateTime<Utc>,
     /// Set when the data is older than it should be.
@@ -115,6 +122,7 @@ pub struct GraphResponse {
 
 /// A topic that pulse ranks very differently from raw mention count.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct RankChange {
     pub topic: String,
     pub pulse_rank: u32,
@@ -126,6 +134,7 @@ pub struct RankChange {
 
 /// Pulse ranking beside a plain mention-count ranking.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct RankComparison {
     pub pulse_ranking: Vec<String>,
     pub mention_ranking: Vec<String>,

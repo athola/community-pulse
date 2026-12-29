@@ -102,9 +102,11 @@ pub fn compute(posts: &[Post], baseline: &Baseline) -> Pulse {
                     m.authors.len() as f64 / max_authors as f64,
                 ),
                 velocity,
-                temporal_velocity: baseline
-                    .get(m.topic.slug)
-                    .map(|&previous| temporal_velocity(mention_count, previous)),
+                // A baseline lists only the topics it saw, so a missing one had 0.
+                temporal_velocity: (!baseline.is_empty()).then(|| {
+                    let previous = baseline.get(m.topic.slug).copied().unwrap_or(0);
+                    temporal_velocity(mention_count, previous)
+                }),
                 centrality,
                 mention_count,
                 unique_authors: m.authors.len() as u32,
@@ -133,14 +135,14 @@ pub fn compute(posts: &[Post], baseline: &Baseline) -> Pulse {
         .collect();
     edges.sort_by_key(|e| Reverse(e.shared_posts));
 
-    topics.sort_by_key(|t| Reverse(t.mention_count));
-    let by_mentions: HashMap<String, u32> =
-        topics.iter().map(|t| t.slug.clone()).zip(1..).collect();
-    topics.sort_by_key(|t| index[t.slug.as_str()]);
+    let mut by_mentions: Vec<usize> = (0..topics.len()).collect();
+    by_mentions.sort_by_key(|&i| Reverse(topics[i].mention_count));
+    for (i, rank) in by_mentions.into_iter().zip(1..) {
+        topics[i].mention_rank = rank;
+    }
     topics.sort_by(|a, b| b.pulse_score.total_cmp(&a.pulse_score));
     for (topic, rank) in topics.iter_mut().zip(1..) {
         topic.pulse_rank = rank;
-        topic.mention_rank = by_mentions[&topic.slug];
     }
 
     Pulse {
@@ -154,7 +156,7 @@ pub fn compute(posts: &[Post], baseline: &Baseline) -> Pulse {
 ///
 /// Every input is clamped to its valid range. All are fractions of 1 except
 /// `velocity`, which counts in full from 3 up.
-pub fn pulse_score(
+fn pulse_score(
     velocity: f64,
     eigenvector: f64,
     betweenness: f64,
@@ -224,13 +226,15 @@ fn rank_change(topic: &Topic) -> Option<RankChange> {
         return None;
     }
     let mut reasons = Vec::new();
-    if topic.velocity > HIGH_VELOCITY {
+    // Strong signals explain a gain. They never explain a loss.
+    let gained = change > 0;
+    if gained && topic.velocity > HIGH_VELOCITY {
         reasons.push(format!("high velocity ({:.1}x)", topic.velocity));
     }
-    if topic.centrality > HIGH_CENTRALITY {
+    if gained && topic.centrality > HIGH_CENTRALITY {
         reasons.push(format!("high centrality ({:.2})", topic.centrality));
     }
-    if topic.unique_authors > MANY_AUTHORS {
+    if gained && topic.unique_authors > MANY_AUTHORS {
         reasons.push(format!("diverse authors ({})", topic.unique_authors));
     }
     if reasons.is_empty() {
@@ -308,6 +312,42 @@ mod tests {
     }
 
     #[test]
+    fn a_topic_missing_from_the_baseline_is_emerging() {
+        let trend = |baseline: &Baseline| {
+            compute(&posts(&["Rust news", "Rust again"]), baseline).topics[0].temporal_velocity
+        };
+        assert_eq!(trend(&Baseline::new()), None);
+        assert_eq!(trend(&Baseline::from([("python".into(), 4)])), Some(2.0));
+        assert_eq!(trend(&Baseline::from([("rust".into(), 0)])), Some(2.0));
+        assert_eq!(trend(&Baseline::from([("rust".into(), 4)])), Some(0.5));
+    }
+
+    #[test]
+    fn separate_groups_do_not_erase_centrality() {
+        let pulse = compute(
+            &posts(&[
+                "Rust and Python",
+                "Python on Kubernetes",
+                "Kubernetes security",
+                "Startup on GitHub",
+                "GitHub and Postgres",
+            ]),
+            &Baseline::new(),
+        );
+        let centrality = |slug| {
+            pulse
+                .topics
+                .iter()
+                .find(|t| t.slug == slug)
+                .unwrap()
+                .centrality
+        };
+        assert!((centrality("python") - 0.6015).abs() < 1e-3);
+        assert!((centrality("rust") - 0.3717).abs() < 1e-3);
+        assert!(centrality("open-source") < 1e-3);
+    }
+
+    #[test]
     fn strongest_edges_come_first() {
         let pulse = compute(
             &posts(&[
@@ -356,6 +396,10 @@ mod tests {
             comparison.differences[1].reasons,
             ["combined signal effect"]
         );
+
+        // A strength must not be given as the reason for losing places.
+        let loser = compare_rankings(&[topic("a", 3, 1, 0.7)]);
+        assert_eq!(loser.differences[0].reasons, ["combined signal effect"]);
 
         let same = compare_rankings(&[topic("a", 1, 1, 0.0)]);
         assert!(!same.hypothesis_supported);
