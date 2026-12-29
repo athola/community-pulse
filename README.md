@@ -79,19 +79,23 @@ address on the same network. The page can be added to the home screen.
 | `GET /pulse/graph?min_edge_weight=2` | Topics, the links between them, and clusters |
 | `GET /pulse/compare` | Pulse ranking beside a plain mention ranking |
 
-The server fetches Hacker News every two minutes in the background, so requests
-wait only if the first fetch after a start is still running. If Hacker News is
-down, the last result is served with a `warning`, or `503` if there is none yet.
+While in use, the server refreshes its result in the background every two
+minutes, with one request to the Hacker News API and one to its
+[search API](https://hn.algolia.com/api). It stops after 10 minutes without
+visitors. Requests wait for a fetch, usually a second or two, only after a start
+or such a pause. If Hacker News is down, the last result is served with a
+`warning`, or `503` if there is none yet.
 
-Each client may make 120 requests a minute to the `/pulse` endpoints. After
-that it gets `429` with a `Retry-After` header.
+Each client may make 120 requests to the `/pulse` endpoints in any minute: 60 at
+once, then one more each second. Beyond that it gets `429` with a `Retry-After`
+header.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `PORT` | `8000` | Port to listen on |
 | `WEB_DIR` | `crates/web/dist` | Built web demo |
 | `BASELINE_PATH` | `data/baseline.json` | Where earlier mention counts are kept |
-| `RATE_LIMIT` | `120` | Requests per client per minute |
+| `RATE_LIMIT` | `120` | Most requests per client in any minute |
 | `CLIENT_IP_HEADER` | none | Header holding the client's address |
 | `RUST_LOG` | `info` | Log filter |
 

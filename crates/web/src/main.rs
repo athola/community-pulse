@@ -39,7 +39,7 @@ async fn fetch_pulse() -> Result<GraphResponse, String> {
             .json()
             .await
             .map_err(|_| "The server sent an unexpected reply.".into()),
-        429 => Err("Too many requests. Try again in a minute.".into()),
+        429 => Err("Too many requests. Try again shortly.".into()),
         503 => Err("Hacker News is unavailable right now.".into()),
         status => Err(format!("The server returned an error ({status}).")),
     }
@@ -77,7 +77,14 @@ fn App() -> impl IntoView {
         });
     };
     refresh();
-    set_interval(refresh, REFRESH_EVERY);
+    // A hidden tab must not keep the server fetching for nobody.
+    let refresh_if_visible = move || {
+        if !document().hidden() {
+            refresh();
+        }
+    };
+    set_interval(refresh_if_visible, REFRESH_EVERY);
+    window_event_listener(leptos::ev::visibilitychange, move |_| refresh_if_visible());
     window_event_listener(leptos::ev::resize, move |_| {
         let now = is_phone();
         if phone.get_untracked() != now {

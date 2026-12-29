@@ -1,12 +1,13 @@
 //! Runs the real router against a local stand-in for the Hacker News API.
 
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use axum::extract::connect_info::IntoMakeServiceWithConnectInfo;
-use axum::extract::{Path, State};
+use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
@@ -21,6 +22,7 @@ struct FakeHn {
     down: AtomicBool,
     slow: AtomicBool,
     list_requests: AtomicUsize,
+    searches: AtomicUsize,
 }
 
 async fn list(State(hn): State<Arc<FakeHn>>) -> Result<Json<Vec<u64>>, StatusCode> {
@@ -34,20 +36,26 @@ async fn list(State(hn): State<Arc<FakeHn>>) -> Result<Json<Vec<u64>>, StatusCod
     Ok(Json((1..=9).collect()))
 }
 
-async fn item(Path(file): Path<String>) -> Result<Json<Value>, StatusCode> {
-    let id: u64 = file.trim_end_matches(".json").parse().unwrap();
-    let story = |title: &str, by: &str| json!({"id": id, "type": "story", "title": title, "by": by, "score": id, "descendants": 4});
-    Ok(Json(match id {
-        1 => story("Rust and Python packaging", "ada"),
-        2 => story("Rust extensions for Python", "brian"),
-        3 => story("Python on Kubernetes", "chris"),
-        4 => json!({"id": 4, "type": "story"}),
-        5 => json!({"id": 5, "type": "job", "title": "Rust job"}),
-        6 => json!({"id": 6, "type": "story", "title": "Rust", "dead": true}),
-        7 => json!({"id": 7, "deleted": true}),
-        8 => Value::Null,
-        _ => return Err(StatusCode::INTERNAL_SERVER_ERROR),
-    }))
+/// Finds the requested stories, in no useful order. Number 4 has no details, and
+/// the rest are not stories.
+async fn search(
+    State(hn): State<Arc<FakeHn>>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Json<Value> {
+    hn.searches.fetch_add(1, Ordering::SeqCst);
+    let requested = |id: u64| query["tags"].contains(&format!("story_{id}"));
+    let story = |id: u64, title: &str, author: &str| json!({"objectID": id.to_string(), "title": title, "author": author, "points": id, "num_comments": 4});
+    let hits: Vec<Value> = [
+        (4, json!({"objectID": "4"})),
+        (3, story(3, "Python on Kubernetes", "chris")),
+        (1, story(1, "Rust and Python packaging", "ada")),
+        (2, story(2, "Rust extensions for Python", "brian")),
+    ]
+    .into_iter()
+    .filter(|(id, _)| requested(*id))
+    .map(|(_, story)| story)
+    .collect();
+    Json(json!({ "hits": hits }))
 }
 
 async fn serve(app: IntoMakeServiceWithConnectInfo<Router, SocketAddr>) -> String {
@@ -73,7 +81,7 @@ impl TestApp {
         let hn_url = serve(
             Router::new()
                 .route("/topstories.json", get(list))
-                .route("/item/{file}", get(item))
+                .route("/search", get(search))
                 .with_state(hn.clone())
                 .into_make_service_with_connect_info(),
         )
@@ -81,7 +89,7 @@ impl TestApp {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("index.html"), "<title>demo</title>").unwrap();
         let service = PulseService::start(
-            HackerNews::with_base_url(hn_url).unwrap(),
+            HackerNews::with_base_urls(hn_url.clone(), hn_url).unwrap(),
             dir.path().join("baseline.json"),
             schedule,
         );
@@ -140,6 +148,8 @@ fn down() -> FakeHn {
 const RAPID: Schedule = Schedule {
     after_success: Duration::from_millis(50),
     after_failure: Duration::from_millis(50),
+    idle_after: Duration::from_secs(60),
+    max_age: Duration::from_secs(60),
 };
 
 #[tokio::test]
@@ -210,6 +220,32 @@ async fn compare_lists_both_rankings() {
 }
 
 #[tokio::test]
+async fn pauses_when_idle_and_catches_up_on_the_next_request() {
+    let schedule = Schedule {
+        idle_after: Duration::from_millis(200),
+        max_age: Duration::from_millis(200),
+        ..RAPID
+    };
+    let app = TestApp::start_with(FakeHn::default(), schedule, 1_000).await;
+    let before: PulseResponse = app.json("/pulse/current").await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let fetches = app.hn.list_requests.load(Ordering::SeqCst);
+    assert!(fetches > 1);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(app.hn.list_requests.load(Ordering::SeqCst), fetches);
+
+    let asked_at = chrono::Utc::now();
+    let after: PulseResponse = app.json("/pulse/current").await;
+    assert!(before.captured_at < asked_at && after.captured_at >= asked_at);
+
+    // An outage during the pause must not leave the request waiting.
+    app.hn.down.store(true, Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    let stale: PulseResponse = app.json("/pulse/current").await;
+    assert!(stale.warning.is_some());
+}
+
+#[tokio::test]
 async fn simultaneous_requests_share_one_fetch() {
     let app = TestApp::start().await;
     tokio::join!(
@@ -219,6 +255,7 @@ async fn simultaneous_requests_share_one_fetch() {
         app.get("/pulse/current"),
     );
     assert_eq!(app.hn.list_requests.load(Ordering::SeqCst), 1);
+    assert_eq!(app.hn.searches.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
@@ -264,7 +301,7 @@ async fn reports_an_outage_and_does_not_hammer_the_source() {
 
 #[tokio::test]
 async fn limits_each_client_on_pulse_endpoints_only() {
-    let app = TestApp::start_with(FakeHn::default(), Schedule::default(), 2).await;
+    let app = TestApp::start_with(FakeHn::default(), Schedule::default(), 4).await;
     let http = reqwest::Client::new();
     let get = async |path: &str, client: &str| {
         let request = http.get(format!("{}{path}", app.url));

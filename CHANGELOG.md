@@ -21,7 +21,10 @@ The project is now a Rust library with a Rust server and a Leptos demo.
 
 ### Changed
 - The server computes one result every two minutes in the background and shares
-  it. Each request used to fetch 100 stories again and wait for them.
+  it. Each request used to fetch 100 stories again and wait for them. It pauses
+  after 10 minutes without visitors.
+- A refresh takes 2 requests, not 101: stories come from the Hacker News search
+  API in one batch.
 - Topics are identified by `slug`. `id` is gone, and edges refer to slugs.
 - Edges have `shared_posts` only; `weight` was the same number.
 - All edges above `min_edge_weight` are returned, strongest first. Only the first
@@ -32,10 +35,11 @@ The project is now a Rust library with a Rust server and a Leptos demo.
 - Post text is read up to 100,000 characters. A swapped argument had limited it
   to 1,000.
 - Topic keywords match whole words, anywhere in a post. "trust" no longer counts
-  as Rust, or "lawsuit" as AWS. "Go", "React" and "Angular" need their capital
-  letter, and "cargo" alone no longer counts as Rust.
-- The rate limit is 120 requests per client per minute on `/pulse` endpoints, set
-  with `RATE_LIMIT`. Behind a proxy, set `CLIENT_IP_HEADER`.
+  as Rust, or "lawsuit" as AWS.
+- The words beside "Go", "Rust", "Cargo", "React" and "Angular" decide whether
+  they mean the technology, so "Pokémon Go" and "cargo ship" are ignored.
+- The rate limit is 120 requests per client in any minute on `/pulse` endpoints,
+  set with `RATE_LIMIT`. Behind a proxy, set `CLIENT_IP_HEADER`.
 
 ### Removed
 - `/pulse/live`, which duplicated `/pulse/current`, and `num_stories`.

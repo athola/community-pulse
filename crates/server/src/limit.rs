@@ -1,4 +1,8 @@
-//! Caps how many requests each client may make per minute.
+//! Caps how many requests each client may make in any minute.
+//!
+//! Uses the generic cell rate algorithm (<https://brandur.org/rate-limiting>).
+//! Counting per calendar minute would let a client send twice the limit around
+//! the change of minute.
 
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv6Addr, SocketAddr};
@@ -17,27 +21,37 @@ use serde_json::json;
 const WINDOW: Duration = Duration::from_secs(60);
 
 pub struct RateLimit {
-    per_minute: NonZeroU32,
+    /// Time in which a client regains one request.
+    interval: Duration,
+    /// How far ahead of `interval` a client may run.
+    tolerance: Duration,
     ip_header: Option<HeaderName>,
-    window: Mutex<Window>,
+    clients: Mutex<Clients>,
 }
 
-struct Window {
-    started: Instant,
-    requests: HashMap<IpAddr, u32>,
+struct Clients {
+    /// When each client will have regained all its requests.
+    full_at: HashMap<IpAddr, Instant>,
+    swept_at: Instant,
 }
 
 impl RateLimit {
+    /// Half of `per_minute` may come at once and the other half is regained over
+    /// a minute, so no minute can hold more than `per_minute`.
+    ///
     /// `ip_header` names the header in which a reverse proxy puts the client's
     /// address. Only set it if the proxy overwrites the header, because clients
     /// could otherwise forge it. Without it, the connection's address is used.
     pub fn new(per_minute: NonZeroU32, ip_header: Option<HeaderName>) -> Self {
+        let burst = per_minute.get().div_ceil(2);
+        let interval = WINDOW / (per_minute.get() - burst).max(1);
         Self {
-            per_minute,
+            interval,
+            tolerance: interval * (burst - 1),
             ip_header,
-            window: Mutex::new(Window {
-                started: Instant::now(),
-                requests: HashMap::new(),
+            clients: Mutex::new(Clients {
+                full_at: HashMap::new(),
+                swept_at: Instant::now(),
             }),
         }
     }
@@ -60,20 +74,18 @@ impl RateLimit {
 
     /// Counts a request. If it is over the limit, returns the time to wait.
     fn check(&self, client: IpAddr, now: Instant) -> Result<(), Duration> {
-        let mut window = self.window.lock().unwrap_or_else(PoisonError::into_inner);
-        if now.duration_since(window.started) >= WINDOW {
-            // Starting over also forgets old clients, which bounds the memory.
-            *window = Window {
-                started: now,
-                requests: HashMap::new(),
-            };
+        let mut clients = self.clients.lock().unwrap_or_else(PoisonError::into_inner);
+        if now.duration_since(clients.swept_at) >= WINDOW {
+            // A client with all its requests is the same as an unknown one.
+            clients.full_at.retain(|_, full_at| *full_at > now);
+            clients.swept_at = now;
         }
-        let wait = WINDOW.saturating_sub(now.duration_since(window.started));
-        let requests = window.requests.entry(client).or_default();
-        if *requests >= self.per_minute.get() {
-            return Err(wait);
+        let full_at = clients.full_at.entry(client).or_insert(now);
+        let ahead = full_at.saturating_duration_since(now);
+        if ahead > self.tolerance {
+            return Err(ahead - self.tolerance);
         }
-        *requests += 1;
+        *full_at = now + ahead + self.interval;
         Ok(())
     }
 }
@@ -97,8 +109,8 @@ pub async fn enforce(
         Ok(()) => next.run(request).await,
         Err(wait) => (
             StatusCode::TOO_MANY_REQUESTS,
-            [(RETRY_AFTER, wait.as_secs().max(1).to_string())],
-            Json(json!({ "detail": "Too many requests. Try again in a minute." })),
+            [(RETRY_AFTER, wait.as_secs_f64().ceil().to_string())],
+            Json(json!({ "detail": "Too many requests. Try again shortly." })),
         )
             .into_response(),
     }
@@ -113,17 +125,47 @@ mod tests {
     }
 
     #[test]
-    fn limits_each_client_until_the_window_ends() {
-        let limit = RateLimit::new(NonZeroU32::new(2).unwrap(), None);
-        let start = limit.window.lock().unwrap().started;
+    fn regains_requests_steadily_and_forgets_idle_clients() {
+        // Two at once, then one every 30 seconds.
+        let limit = RateLimit::new(NonZeroU32::new(4).unwrap(), None);
+        let start = limit.clients.lock().unwrap().swept_at;
+        let at = |seconds| start + Duration::from_secs(seconds);
         let (a, b) = (ip("192.0.2.1"), ip("192.0.2.2"));
-        assert_eq!(limit.check(a, start), Ok(()));
-        assert_eq!(limit.check(a, start), Ok(()));
-        let later = start + Duration::from_secs(45);
-        assert_eq!(limit.check(a, later), Err(Duration::from_secs(15)));
-        assert_eq!(limit.check(b, later), Ok(()));
-        assert_eq!(limit.check(a, start + WINDOW), Ok(()));
-        assert_eq!(limit.window.lock().unwrap().requests.len(), 1);
+        assert_eq!(limit.check(a, at(0)), Ok(()));
+        assert_eq!(limit.check(a, at(0)), Ok(()));
+        assert_eq!(limit.check(a, at(10)), Err(Duration::from_secs(20)));
+        assert_eq!(limit.check(b, at(10)), Ok(()));
+        assert_eq!(limit.check(a, at(30)), Ok(()));
+        assert_eq!(limit.check(a, at(31)), Err(Duration::from_secs(29)));
+
+        assert_eq!(limit.check(b, at(500)), Ok(()));
+        assert_eq!(limit.clients.lock().unwrap().full_at.len(), 1);
+    }
+
+    #[test]
+    fn no_minute_holds_more_than_the_limit() {
+        for per_minute in [1, 2, 3, 7, 120] {
+            let limit = RateLimit::new(NonZeroU32::new(per_minute).unwrap(), None);
+            let start = limit.clients.lock().unwrap().swept_at;
+            // Bursts after pauses of different lengths, then constant demand.
+            let steps = (0..4_000u64).filter(|s| s % 900 > 300 || s % 7 == 0);
+            let allowed: Vec<_> = steps
+                .flat_map(|step| [step; 5])
+                .map(|step| start + Duration::from_millis(step * 100))
+                .filter(|&now| limit.check(ip("192.0.2.1"), now).is_ok())
+                .collect();
+            let busiest = allowed
+                .iter()
+                .map(|&from| {
+                    let within = |at: &&Instant| **at >= from && **at < from + WINDOW;
+                    allowed.iter().filter(within).count()
+                })
+                .max();
+            assert!(
+                busiest <= Some(per_minute as usize),
+                "{per_minute}: {busiest:?}"
+            );
+        }
     }
 
     #[test]
