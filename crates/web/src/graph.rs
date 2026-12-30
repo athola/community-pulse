@@ -233,5 +233,14 @@ mod tests {
         assert!(shape(1.0, 8.0).contains('A'));
         assert_eq!(shape(1.5, 8.0).matches('L').count(), 3);
         assert_eq!(shape(2.0, 8.0).matches('L').count(), 5);
+        // The legend says "over", so the limit itself does not count.
+        assert_eq!(shape(POPULAR, 8.0), shape(1.0, 8.0));
+        assert_eq!(shape(VERY_POPULAR, 8.0), shape(1.5, 8.0));
+    }
+
+    #[test]
+    fn corners_lie_around_the_centre_from_the_top() {
+        let path = shape(1.5, 8.0).replace("-0.00", "0.00");
+        assert_eq!(path, "M0.00 -8.00L8.00 0.00L0.00 8.00L-8.00 0.00Z");
     }
 }

@@ -17,7 +17,13 @@ pub fn layout(
     margin: f64,
 ) -> Vec<(f64, f64)> {
     let mut at: Vec<(f64, f64)> = (0..count)
-        .map(|i| (i as f64 / count as f64 * TAU).sin_cos())
+        .map(|i| {
+            // A spiral. On a circle, groups of equal size can balance each other
+            // and stay entangled.
+            let turn = i as f64 / count as f64;
+            let (x, y) = (turn * TAU).sin_cos();
+            (x * (1.0 + turn), y * (1.0 + turn))
+        })
         .collect();
     let spacing = (1.0 / count.max(1) as f64).sqrt();
 
@@ -102,6 +108,20 @@ mod tests {
         assert!(layout(0, &[], PHONE, 40.0).is_empty());
         assert_eq!(layout(1, &[], PHONE, 40.0), [(180.0, 220.0)]);
         assert_readable(&layout(2, &[(0, 1)], PHONE, 40.0), PHONE);
+    }
+
+    #[test]
+    fn linked_topics_are_closer_than_others() {
+        // Two groups of three. A square box, so that no direction is stretched.
+        let edges = [(0, 2), (2, 4), (0, 4), (1, 3), (3, 5), (1, 5)];
+        let at = layout(6, &edges, (400.0, 400.0), 40.0);
+        let gap = |a: usize, b: usize| (at[a].0 - at[b].0).hypot(at[a].1 - at[b].1);
+        let farthest_linked = edges.iter().map(|&(a, b)| gap(a, b)).fold(0.0, f64::max);
+        for a in [0, 2, 4] {
+            for b in [1, 3, 5] {
+                assert!(gap(a, b) > farthest_linked, "{a} and {b} are not linked");
+            }
+        }
     }
 
     #[test]

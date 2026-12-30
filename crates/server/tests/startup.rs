@@ -16,12 +16,11 @@ fn a_bad_setting_stops_the_start_and_is_named() {
         ("TOPICS_PATH", "/no/such/topics.json"),
     ];
     for (name, value) in cases {
-        let output = Command::new(env!("CARGO_BIN_EXE_community-pulse-server"))
-            .env_clear()
-            .env("PORT", &port)
-            .env(name, value)
-            .output()
-            .unwrap();
+        let mut server = Command::new(env!("CARGO_BIN_EXE_community-pulse-server"));
+        for (other, _) in cases {
+            server.env_remove(other);
+        }
+        let output = server.env("PORT", &port).env(name, value).output().unwrap();
         let error = String::from_utf8_lossy(&output.stderr);
         assert_eq!(output.status.code(), Some(1), "{name}: {error}");
         assert!(error.contains(name), "{name}: {error}");
