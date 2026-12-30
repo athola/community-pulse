@@ -7,7 +7,7 @@ use crate::graph::Graph;
 use crate::model::{
     Baseline, Cluster, Edge, Post, Pulse, RankChange, RankComparison, SamplePost, Topic,
 };
-use crate::topics::{self, TopicDef};
+use crate::topics::{TopicDef, Topics};
 
 /// Velocity at which its share of the score is maxed out.
 const VELOCITY_CAP: f64 = 3.0;
@@ -23,15 +23,12 @@ const MANY_AUTHORS: u32 = 5;
 
 /// A topic's posts and authors, before scoring.
 struct Mentions<'a> {
-    topic: &'static TopicDef,
+    topic: &'a TopicDef,
     posts: Vec<&'a Post>,
     authors: HashSet<&'a str>,
 }
 
-/// Finds the topics in `posts` and ranks them by pulse score.
-///
-/// Ties keep the order in which topics first appear.
-pub fn compute(posts: &[Post], baseline: &Baseline) -> Pulse {
+pub(crate) fn compute(topics: &Topics, posts: &[Post], baseline: &Baseline) -> Pulse {
     let mut mentions: Vec<Mentions> = Vec::new();
     let mut index: HashMap<&str, usize> = HashMap::new();
     // Pairs of topics sharing a post, in first-seen order.
@@ -39,8 +36,8 @@ pub fn compute(posts: &[Post], baseline: &Baseline) -> Pulse {
 
     for post in posts {
         let mut in_post = Vec::new();
-        for topic in topics::extract(&post.title, &post.content) {
-            let i = *index.entry(topic.slug).or_insert_with(|| {
+        for topic in topics.extract(&post.title, &post.content) {
+            let i = *index.entry(&topic.slug).or_insert_with(|| {
                 mentions.push(Mentions {
                     topic,
                     posts: Vec::new(),
@@ -93,8 +90,8 @@ pub fn compute(posts: &[Post], baseline: &Baseline) -> Pulse {
             let mut by_score = m.posts.clone();
             by_score.sort_by_key(|p| Reverse(p.score));
             Topic {
-                slug: m.topic.slug.into(),
-                label: m.topic.label.into(),
+                slug: m.topic.slug.clone(),
+                label: m.topic.label.clone(),
                 pulse_score: pulse_score(
                     velocity,
                     centrality,
@@ -105,7 +102,7 @@ pub fn compute(posts: &[Post], baseline: &Baseline) -> Pulse {
                 velocity,
                 // A baseline lists only the topics it saw, so a missing one had 0.
                 temporal_velocity: (!baseline.is_empty()).then(|| {
-                    let previous = baseline.get(m.topic.slug).copied().unwrap_or(0);
+                    let previous = baseline.get(&m.topic.slug).copied().unwrap_or(0);
                     temporal_velocity(mention_count, previous)
                 }),
                 centrality,
@@ -253,6 +250,10 @@ fn rank_change(topic: &Topic) -> Option<RankChange> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn compute(posts: &[Post], baseline: &Baseline) -> Pulse {
+        Topics::default().compute(posts, baseline)
+    }
 
     fn posts(titles: &[&str]) -> Vec<Post> {
         titles

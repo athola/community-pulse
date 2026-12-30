@@ -4,8 +4,8 @@
 //! a weighted blend of popularity, graph centrality and author diversity. The
 //! crate does no I/O, so it runs the same on a server and in the browser.
 //!
-//! It recognises ten fixed technology topics, such as Rust, databases and
-//! security. Posts about anything else count only as authors and are otherwise
+//! It looks for ten technology topics, such as Rust, databases and security,
+//! unless you supply your own [`Topics`]. Posts about anything else count only as authors and are otherwise
 //! ignored.
 //!
 //! ```
@@ -37,4 +37,12 @@ pub use model::{
     Baseline, Cluster, Edge, GraphResponse, Post, Pulse, RankChange, RankComparison, SamplePost,
     Topic,
 };
-pub use pulse::{compare_rankings, compute};
+pub use pulse::compare_rankings;
+pub use topics::Topics;
+
+/// Finds the built-in topics in `posts` and ranks them by pulse score.
+///
+/// Use [`Topics`] to look for others.
+pub fn compute(posts: &[Post], baseline: &Baseline) -> Pulse {
+    Topics::default().compute(posts, baseline)
+}

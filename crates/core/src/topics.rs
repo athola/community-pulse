@@ -1,17 +1,116 @@
 //! Keyword-based topic extraction.
 
+use crate::model::{Baseline, Post, Pulse};
+use crate::pulse;
 use crate::sense::{Otherwise, Sense};
 
 const MAX_TITLE_CHARS: usize = 1_000;
 const MAX_CONTENT_CHARS: usize = 100_000;
 
-pub(crate) struct TopicDef {
-    pub slug: &'static str,
-    pub label: &'static str,
-    /// Matched as whole words, in lowercase. A trailing `*` allows any ending.
+struct BuiltIn {
+    slug: &'static str,
+    label: &'static str,
     keywords: &'static [&'static str],
     /// Words that name this topic only in some contexts.
     ambiguous: &'static [Sense],
+}
+
+pub(crate) struct TopicDef {
+    pub slug: String,
+    pub label: String,
+    /// Lowercase, and never blank.
+    keywords: Vec<String>,
+    ambiguous: &'static [Sense],
+}
+
+/// The topics to look for in posts.
+///
+/// The default is a set of ten technology topics. Add your own with
+/// [`with`](Self::with), or start from [`empty`](Self::empty):
+///
+/// ```
+/// use community_pulse::{Baseline, Post, Topics};
+///
+/// let topics = Topics::default().with("zig", "Zig", ["zig", "ziglang"]);
+/// let post = Post {
+///     title: "Zig 1.0 is out".into(),
+///     ..Post::default()
+/// };
+/// let pulse = topics.compute(&[post], &Baseline::new());
+/// assert_eq!(pulse.topics[0].label, "Zig");
+/// ```
+pub struct Topics(Vec<TopicDef>);
+
+impl Default for Topics {
+    fn default() -> Self {
+        let topics = TOPICS.iter().map(|topic| TopicDef {
+            slug: topic.slug.into(),
+            label: topic.label.into(),
+            keywords: topic.keywords.iter().map(|&k| k.into()).collect(),
+            ambiguous: topic.ambiguous,
+        });
+        Self(topics.collect())
+    }
+}
+
+impl Topics {
+    /// A set without the built-in topics.
+    pub fn empty() -> Self {
+        Self(Vec::new())
+    }
+
+    /// Adds a topic, or replaces the one that has the same `slug`.
+    ///
+    /// A post is about the topic if it contains one of the `keywords`, in any
+    /// case, as a whole word or phrase. A keyword that ends in `*` also matches
+    /// longer words: `postgres*` finds "PostgreSQL". Blank keywords are ignored.
+    #[must_use]
+    pub fn with<K: AsRef<str>>(
+        mut self,
+        slug: impl Into<String>,
+        label: impl Into<String>,
+        keywords: impl IntoIterator<Item = K>,
+    ) -> Self {
+        let topic = TopicDef {
+            slug: slug.into(),
+            label: label.into(),
+            keywords: keywords
+                .into_iter()
+                .map(|keyword| keyword.as_ref().trim().to_lowercase())
+                .filter(|keyword| !matches!(keyword.as_str(), "" | "*"))
+                .collect(),
+            ambiguous: &[],
+        };
+        match self.0.iter_mut().find(|t| t.slug == topic.slug) {
+            Some(existing) => *existing = topic,
+            None => self.0.push(topic),
+        }
+        self
+    }
+
+    /// Finds these topics in `posts` and ranks them by pulse score.
+    ///
+    /// Ties keep the order in which topics first appear.
+    pub fn compute(&self, posts: &[Post], baseline: &Baseline) -> Pulse {
+        pulse::compute(self, posts, baseline)
+    }
+
+    /// Topics mentioned in a post, each at most once.
+    pub(crate) fn extract(&self, title: &str, content: &str) -> impl Iterator<Item = &TopicDef> {
+        let text = format!(
+            "{}\n{}",
+            truncate(title, MAX_TITLE_CHARS),
+            truncate(content, MAX_CONTENT_CHARS)
+        );
+        let lowercase = text.to_lowercase();
+        self.0.iter().filter(move |topic| {
+            topic.keywords.iter().any(|k| mentions(&lowercase, k))
+                || topic.ambiguous.iter().any(|sense| {
+                    // The first check is cheap and rules out most posts.
+                    mentions(&lowercase, sense.word) && sense.found_in(&text)
+                })
+        })
+    }
 }
 
 const GO: &[Sense] = &[Sense {
@@ -187,8 +286,8 @@ const JAVASCRIPT: &[Sense] = &[
     },
 ];
 
-const TOPICS: &[TopicDef] = &[
-    TopicDef {
+const TOPICS: &[BuiltIn] = &[
+    BuiltIn {
         slug: "ai",
         label: "AI / Machine Learning",
         keywords: &[
@@ -205,19 +304,19 @@ const TOPICS: &[TopicDef] = &[
         ],
         ambiguous: &[],
     },
-    TopicDef {
+    BuiltIn {
         slug: "rust",
         label: "Rust",
         keywords: &["rustlang", "rustc", "rustup", "crates.io", "cargo.toml"],
         ambiguous: RUST,
     },
-    TopicDef {
+    BuiltIn {
         slug: "python",
         label: "Python",
         keywords: &["python*", "django", "fastapi", "flask"],
         ambiguous: &[],
     },
-    TopicDef {
+    BuiltIn {
         slug: "javascript",
         label: "JavaScript",
         keywords: &[
@@ -235,25 +334,25 @@ const TOPICS: &[TopicDef] = &[
         ],
         ambiguous: JAVASCRIPT,
     },
-    TopicDef {
+    BuiltIn {
         slug: "golang",
         label: "Go",
         keywords: &["golang", "go1.*"],
         ambiguous: GO,
     },
-    TopicDef {
+    BuiltIn {
         slug: "database",
         label: "Databases",
         keywords: &["postgres*", "mysql", "sqlite*", "mongodb", "redis"],
         ambiguous: &[],
     },
-    TopicDef {
+    BuiltIn {
         slug: "cloud",
         label: "Cloud / Infrastructure",
         keywords: &["aws", "azure", "gcp", "kubernetes", "k8s", "docker*"],
         ambiguous: &[],
     },
-    TopicDef {
+    BuiltIn {
         slug: "security",
         label: "Security",
         keywords: &[
@@ -268,7 +367,7 @@ const TOPICS: &[TopicDef] = &[
         ],
         ambiguous: &[],
     },
-    TopicDef {
+    BuiltIn {
         slug: "startup",
         label: "Startups",
         keywords: &[
@@ -283,7 +382,7 @@ const TOPICS: &[TopicDef] = &[
         ],
         ambiguous: &[],
     },
-    TopicDef {
+    BuiltIn {
         slug: "open-source",
         label: "Open Source",
         keywords: &[
@@ -297,23 +396,6 @@ const TOPICS: &[TopicDef] = &[
         ambiguous: &[],
     },
 ];
-
-/// Topics mentioned in a post, each at most once.
-pub(crate) fn extract(title: &str, content: &str) -> impl Iterator<Item = &'static TopicDef> {
-    let text = format!(
-        "{}\n{}",
-        truncate(title, MAX_TITLE_CHARS),
-        truncate(content, MAX_CONTENT_CHARS)
-    );
-    let lowercase = text.to_lowercase();
-    TOPICS.iter().filter(move |topic| {
-        topic.keywords.iter().any(|k| mentions(&lowercase, k))
-            || topic.ambiguous.iter().any(|sense| {
-                // The first check is cheap and rules out most posts.
-                mentions(&lowercase, sense.word) && sense.found_in(&text)
-            })
-    })
-}
 
 fn mentions(text: &str, keyword: &str) -> bool {
     let (word, any_ending) = match keyword.strip_suffix('*') {
@@ -338,8 +420,10 @@ fn truncate(text: &str, max_chars: usize) -> &str {
 mod tests {
     use super::*;
 
-    fn slugs(title: &str, content: &str) -> Vec<&'static str> {
-        extract(title, content).map(|t| t.slug).collect()
+    fn slugs(title: &str, content: &str) -> Vec<String> {
+        let topics = Topics::default();
+        let found = topics.extract(title, content);
+        found.map(|t| t.slug.clone()).collect()
     }
 
     #[test]
