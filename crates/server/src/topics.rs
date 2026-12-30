@@ -19,7 +19,7 @@ fn yes() -> bool {
     true
 }
 
-/// Reads a JSON file of topics. See the README for its format.
+/// Reads a JSON file of topics. See `docs/server.md` for its format.
 ///
 /// It is an error if a topic could never be found, because that is a mistake in
 /// the file.
@@ -79,9 +79,9 @@ mod tests {
     }
 
     #[test]
-    fn the_example_in_the_readme_works() {
-        let readme = include_str!("../../../README.md");
-        let example = readme.split("```json\n").nth(1).unwrap();
+    fn the_example_in_the_docs_works() {
+        let docs = include_str!("../../../docs/server.md");
+        let example = docs.split("```json\n").nth(1).unwrap();
         let topics = parse(example.split("```").next().unwrap().as_bytes()).unwrap();
         assert_eq!(found(&topics, "Rust and Zig"), ["rust", "zig"]);
         assert_eq!(found(&topics, "An app in Swift"), ["swift"]);
