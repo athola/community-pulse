@@ -339,8 +339,7 @@ These are documented in GitHub issues for future work:
 
 ### Screenshot of Working POC
 
-<!-- Image path relative to repository root for PDF compatibility -->
-![Community Pulse Dashboard](https://raw.githubusercontent.com/athola/community-pulse/main/assets/pulse-screenshot.png)
+![Community Pulse Dashboard](../../assets/pulse-screenshot.png)
 
 The frontend shows:
 - **Cards view**: Ranked topics with pulse scores and velocity indicators

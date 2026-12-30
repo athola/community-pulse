@@ -102,9 +102,10 @@ visitors. Requests wait for a fetch, usually a second or two, only after a start
 or such a pause. If Hacker News is down, the last result is served with a
 `warning`, or `503` if there is none yet.
 
-Replies hold `captured_at`, the time of the fetch. `trend_since` is the time of
-the counts that `temporal_velocity` compares with, up to about a day earlier. Both
-are `null` until the server has an hour of history.
+Replies hold `captured_at`, the time of the fetch. `temporal_velocity` compares a
+topic's mentions with counts from up to about a day earlier, and `trend_since` is
+the time of those counts. `temporal_velocity` and `trend_since` are `null` until
+the server has an hour of history.
 
 Each client may make 120 requests to the `/pulse` endpoints in any minute: 60 at
 once, then one more each second. Beyond that it gets `429` with a `Retry-After`
@@ -119,6 +120,9 @@ header.
 | `RATE_LIMIT` | `120` | Most requests per client in any minute |
 | `CLIENT_IP_HEADER` | none | Header holding the client's address |
 | `RUST_LOG` | `info` | Log filter |
+
+The server does not start if `PORT`, `TOPICS_PATH`, `RATE_LIMIT` or
+`CLIENT_IP_HEADER` is not valid. The error names the setting.
 
 Set `CLIENT_IP_HEADER` behind a reverse proxy, or all visitors share one limit.
 Choose a header the proxy overwrites, such as `CF-Connecting-IP` on Cloudflare.
@@ -154,7 +158,7 @@ Set `TOPICS_PATH` to a file such as:
 A topic with a built-in slug, such as `rust`, replaces the built-in one. Add
 `"built_in": false` to use only the topics in the file. `otherwise` says what the
 word means if its neighbours do not tell: `topic`, `topic_if_capitalized` or
-`other`. The server does not start if the file has a mistake.
+`other`.
 
 With Docker, mount the file:
 
