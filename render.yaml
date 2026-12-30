@@ -5,7 +5,7 @@ services:
     runtime: docker
     plan: free
     healthCheckPath: /health
-    autoDeploy: true
+    autoDeployTrigger: checksPass
     branch: master
     envVars:
       # Render is behind Cloudflare, which overwrites this header.

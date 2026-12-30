@@ -1,4 +1,5 @@
-FROM rust:1-bookworm AS build
+# Trunk is downloaded for amd64, so both stages must match it.
+FROM --platform=linux/amd64 rust:1-bookworm AS build
 WORKDIR /src
 
 ARG TRUNK_VERSION=v0.22.3
@@ -18,7 +19,7 @@ RUN cd crates/web && trunk build --release --locked
 RUN cargo build --release --locked -p community-pulse-server
 
 # Includes CA certificates, and runs as a non-root user.
-FROM gcr.io/distroless/cc-debian12:nonroot
+FROM --platform=linux/amd64 gcr.io/distroless/cc-debian12:nonroot
 COPY --from=build /src/target/release/community-pulse-server /app/
 COPY --from=build /src/crates/web/dist /app/web
 ENV WEB_DIR=/app/web BASELINE_PATH=/tmp/baseline.json

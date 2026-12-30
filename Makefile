@@ -20,7 +20,7 @@ test: ## Run all tests
 
 lint: ## Check formatting and run Clippy
 	cargo fmt --all --check
-	cargo clippy --workspace --all-targets -- -D warnings
+	cargo clippy --locked --workspace --all-targets -- -D warnings
 
 format: ## Format the code
 	cargo fmt --all

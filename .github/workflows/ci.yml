@@ -9,26 +9,64 @@ on:
 permissions:
   contents: read
 
-# tag-version.yml waits for these jobs by name.
 jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: make lint
 
   test:
     name: Tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: make test
 
   web:
     name: Web build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: ./.github/actions/install-trunk
       - run: make web
+
+  audit:
+    name: Known vulnerabilities
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: cargo install cargo-audit --locked --quiet
+      - run: cargo audit
+
+  # Does not need the audit, which can fail without any change here.
+  tag:
+    name: Tag new version
+    if: github.event_name == 'push'
+    needs: [lint, test, web]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Tag and release, if the version is new
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 |
+            jq -er '.packages[] | select(.name == "community-pulse") | .version')
+          tag="v$version"
+          if git rev-parse --verify --quiet "refs/tags/$tag"; then
+            echo "$tag exists already"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -a "$tag" -m "Release $tag"
+          git push origin "$tag"
+          # Tags pushed by a workflow do not start other workflows.
+          gh workflow run release.yml --ref "$tag"
