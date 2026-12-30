@@ -34,8 +34,7 @@ mod sense;
 mod topics;
 
 pub use model::{
-    Baseline, Cluster, Edge, GraphResponse, Post, Pulse, RankChange, RankComparison, SamplePost,
-    Topic,
+    Baseline, Cluster, Edge, Post, Pulse, RankChange, RankComparison, SamplePost, Topic,
 };
 pub use pulse::compare_rankings;
 pub use topics::Topics;

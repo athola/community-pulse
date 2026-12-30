@@ -1,8 +1,7 @@
-//! Types shared by the library, the HTTP API and the web demo.
+//! Input and output types.
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 /// Earlier mention counts by topic slug, used for temporal velocity.
@@ -94,19 +93,6 @@ pub struct Pulse {
     /// Edges in descending order of shared posts.
     pub edges: Vec<Edge>,
     pub clusters: Vec<Cluster>,
-}
-
-/// Body of `GET /pulse/graph`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct GraphResponse {
-    pub nodes: Vec<Topic>,
-    /// Edges with at least the requested number of shared posts.
-    pub edges: Vec<Edge>,
-    /// Groups formed by all edges, including any left out of `edges`.
-    pub clusters: Vec<Cluster>,
-    pub captured_at: DateTime<Utc>,
-    /// Set when the data is older than it should be.
-    pub warning: Option<String>,
 }
 
 /// A topic that pulse ranks very differently from raw mention count.

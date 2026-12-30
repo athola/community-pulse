@@ -6,7 +6,7 @@ mod layout;
 
 use std::time::Duration;
 
-use community_pulse::GraphResponse;
+use community_pulse_api::GraphResponse;
 use gloo_net::http::Request;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
@@ -138,7 +138,7 @@ fn App() -> impl IntoView {
                 <p class="muted">
                     {move || match pulse.get() {
                         Some(p) => {
-                            format!("Hacker News topics at {} UTC", p.captured_at.format("%H:%M"))
+                            format!("Hacker News topics at {} UTC", p.captured_at.strftime("%H:%M"))
                         }
                         None => "Emerging topics on Hacker News".into(),
                     }}
@@ -181,14 +181,14 @@ fn App() -> impl IntoView {
                                     {p
                                         .nodes
                                         .into_iter()
-                                        .map(|topic| view! { <TopicCard topic /> })
+                                        .map(|topic| view! { <TopicCard topic since=p.trend_since /> })
                                         .collect_view()}
                                 </div>
                             }
                                 .into_any()
                         }
                         View::Graph => {
-                            view! { <TopicGraph topics=p.nodes edges=p.edges phone selected /> }.into_any()
+                            view! { <TopicGraph topics=p.nodes edges=p.edges since=p.trend_since phone selected /> }.into_any()
                         }
                     }
                 }

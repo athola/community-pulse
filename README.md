@@ -23,6 +23,7 @@ Topics are ranked by five signals, not by mention count alone:
 | Crate | Purpose |
 |-------|---------|
 | [`crates/core`](crates/core) | The `community-pulse` library. No I/O; also runs in the browser. |
+| [`crates/api`](crates/api) | Reply types shared by the server and the demo. |
 | [`crates/server`](crates/server) | Axum server: fetches Hacker News, serves the API and the demo. |
 | [`crates/web`](crates/web) | Leptos demo for desktop and phones. |
 
@@ -52,9 +53,18 @@ for topic in &pulse.topics {
 `Baseline` holds earlier mention counts by topic. Pass one to get
 `temporal_velocity`, the change since then.
 
-The library recognises ten fixed topics: AI, Rust, Python, JavaScript, Go,
-databases, cloud, security, startups and open source. To add one, edit
-[`topics.rs`](crates/core/src/topics.rs).
+`compute` looks for ten topics: AI, Rust, Python, JavaScript, Go, databases,
+cloud, security, startups and open source. Use `Topics` to add your own, or start
+from `Topics::empty()` to use only yours:
+
+```rust
+use community_pulse::Topics;
+
+let topics = Topics::default().with("zig", "Zig", ["zig", "ziglang*"]);
+let pulse = topics.compute(&posts, &Baseline::new());
+```
+
+Keywords match whole words in any case. A final `*` allows any ending.
 
 ## Run the demo
 
@@ -90,7 +100,8 @@ visitors. Requests wait for a fetch, usually a second or two, only after a start
 or such a pause. If Hacker News is down, the last result is served with a
 `warning`, or `503` if there is none yet.
 
-Replies hold `captured_at`, the time of the fetch.
+Replies hold `captured_at`, the time of the fetch. `trend_since` is the time of
+the counts that `temporal_velocity` compares with, usually about an hour earlier.
 
 Each client may make 120 requests to the `/pulse` endpoints in any minute: 60 at
 once, then one more each second. Beyond that it gets `429` with a `Retry-After`
@@ -100,7 +111,7 @@ header.
 |----------|---------|---------|
 | `PORT` | `8000` | Port to listen on |
 | `WEB_DIR` | `crates/web/dist` | Built web demo |
-| `BASELINE_PATH` | `data/baseline.json` | Where earlier mention counts are kept |
+| `BASELINE_PATH` | `data/baseline.json` | Where mention counts of the last hours are kept |
 | `RATE_LIMIT` | `120` | Most requests per client in any minute |
 | `CLIENT_IP_HEADER` | none | Header holding the client's address |
 | `RUST_LOG` | `info` | Log filter |
@@ -125,7 +136,7 @@ make hooks               # install git hooks (needs pre-commit)
 [`render.yaml`](render.yaml) deploys the Docker image to
 [Render](https://dashboard.render.com): choose New, then Blueprint, and select
 this repository. It deploys once CI has passed. Render's free disk is temporary,
-so each deploy, restart or wake-up from idling starts a new baseline.
+so each deploy, restart or wake-up from idling starts the trends afresh.
 
 The blueprint reads client addresses from `CF-Connecting-IP`, which Render does
 not document. If the log says "no client address in header", change

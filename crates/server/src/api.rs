@@ -12,9 +12,9 @@ use axum::middleware::from_fn_with_state;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
-use chrono::{DateTime, Utc};
-use community_pulse::{GraphResponse, RankComparison, Topic, compare_rankings};
-use serde::{Deserialize, Serialize};
+use community_pulse::compare_rankings;
+use community_pulse_api::{CompareResponse, GraphResponse, PulseResponse};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use tower_http::compression::CompressionLayer;
 use tower_http::services::ServeDir;
@@ -26,27 +26,6 @@ use crate::service::{Latest, PulseService, Unavailable};
 
 const MAX_TOPICS: usize = 100;
 const STALE_WARNING: &str = "Hacker News could not be reached. Showing the last data received.";
-
-/// Body of `GET /pulse/current`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct PulseResponse {
-    pub topics: Vec<Topic>,
-    /// Topics matching the filter, before pagination.
-    pub total_count: usize,
-    pub captured_at: DateTime<Utc>,
-    /// Set when the data is older than it should be.
-    pub warning: Option<String>,
-}
-
-/// Body of `GET /pulse/compare`.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct CompareResponse {
-    #[serde(flatten)]
-    pub comparison: RankComparison,
-    pub captured_at: DateTime<Utc>,
-    /// Set when the data is older than it should be.
-    pub warning: Option<String>,
-}
 
 /// Builds the app: the API, plus the web demo from `web_dir` at the root.
 ///
@@ -126,6 +105,7 @@ async fn current(
             .collect(),
         total_count,
         captured_at: latest.reading.captured_at,
+        trend_since: latest.reading.trend_since,
         warning: warning(&latest),
     }))
 }
@@ -158,6 +138,7 @@ async fn graph(
             .collect(),
         clusters: pulse.clusters.clone(),
         captured_at: latest.reading.captured_at,
+        trend_since: latest.reading.trend_since,
         warning: warning(&latest),
     }))
 }

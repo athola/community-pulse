@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
 use community_pulse::{Pulse, compute};
+use jiff::Timestamp;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
@@ -18,7 +18,9 @@ const STORIES: usize = 100;
 #[derive(Debug)]
 pub struct Reading {
     pub pulse: Pulse,
-    pub captured_at: DateTime<Utc>,
+    pub captured_at: Timestamp,
+    /// Time of the counts that trends are measured against.
+    pub trend_since: Option<Timestamp>,
 }
 
 /// The latest reading, and whether the last attempt to renew it failed.
@@ -153,15 +155,21 @@ async fn refresh(source: Arc<HackerNews>, baseline: Arc<Mutex<BaselineStore>>) -
     // Computing and writing to disk would hold up requests on this thread.
     let analysis = tokio::task::spawn_blocking(move || {
         let mut baseline = baseline.lock().unwrap_or_else(PoisonError::into_inner);
-        let captured_at = Utc::now();
-        let pulse = compute(&posts, &baseline.mentions());
-        baseline.update(&pulse.topics, captured_at);
+        let captured_at = Timestamp::now();
+        let earlier = baseline.baseline(captured_at).cloned();
+        let trend_since = earlier.as_ref().map(|s| s.captured_at);
+        let pulse = compute(&posts, &earlier.map(|s| s.mentions).unwrap_or_default());
+        baseline.record(&pulse.topics, captured_at);
         tracing::info!(
             posts = posts.len(),
             topics = pulse.topics.len(),
             "refreshed"
         );
-        Reading { pulse, captured_at }
+        Reading {
+            pulse,
+            captured_at,
+            trend_since,
+        }
     });
     analysis
         .await

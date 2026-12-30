@@ -4,6 +4,7 @@ use std::collections::HashMap;
 use std::f64::consts::TAU;
 
 use community_pulse::{Edge, Topic};
+use jiff::Timestamp;
 use leptos::prelude::*;
 
 use crate::card::TopicCard;
@@ -25,6 +26,7 @@ const VERY_POPULAR: f64 = 1.8;
 pub fn TopicGraph(
     topics: Vec<Topic>,
     edges: Vec<Edge>,
+    since: Option<Timestamp>,
     phone: RwSignal<bool>,
     /// Slug of the open topic. The caller owns it so it outlives a refresh.
     selected: RwSignal<Option<String>>,
@@ -122,7 +124,7 @@ pub fn TopicGraph(
         <section class="graph">
             {drawing}
             {move || match selected_topic() {
-                Some(topic) => view! { <TopicCard topic /> }.into_any(),
+                Some(topic) => view! { <TopicCard topic since /> }.into_any(),
                 None => {
                     view! {
                         <p class="muted hint">

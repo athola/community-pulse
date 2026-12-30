@@ -30,8 +30,10 @@ filling the score on volume alone.
 baseline's. It is reported but does not affect the score. A topic that the
 baseline does not mention gets 2. Without a baseline there is no value.
 
-The server replaces its baseline once it is an hour old. Trends therefore start
-again from 1 every hour, and are most telling just before that.
+The server saves its counts every 10 minutes and compares with the latest that
+are at least an hour old. In its first hour it uses the oldest it has, so early
+trends are weak. Counts over a day old are dropped. `trend_since` gives the time
+of the counts used.
 
 ## Topic graph
 
@@ -82,10 +84,11 @@ A cluster is a connected component of at least 3 topics.
 
 ## Finding topics
 
-Topics are matched by whole words from a fixed list in
-[`topics.rs`](../crates/core/src/topics.rs).
+Topics are matched by whole words. The built-in ones are in
+[`topics.rs`](../crates/core/src/topics.rs), and callers can add others with
+`Topics`.
 
-Some names are also ordinary words: Go, Rust, Cargo, React and Angular. For
+Some built-in names are also ordinary words: Go, Rust, Cargo, React and Angular. For
 these, [`sense.rs`](../crates/core/src/sense.rs) looks at the words on either
 side. The first rule that applies decides:
 

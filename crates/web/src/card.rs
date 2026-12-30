@@ -1,6 +1,7 @@
 //! Card with a topic's metrics and example posts.
 
 use community_pulse::Topic;
+use jiff::Timestamp;
 use leptos::prelude::*;
 
 const SHOWN_POSTS: usize = 2;
@@ -8,7 +9,14 @@ const SHOWN_POSTS: usize = 2;
 const STABLE_PERCENT: f64 = 5.0;
 
 #[component]
-pub fn TopicCard(topic: Topic) -> impl IntoView {
+pub fn TopicCard(
+    topic: Topic,
+    /// Time of the counts that the trend is measured against.
+    since: Option<Timestamp>,
+) -> impl IntoView {
+    let since = since.map_or("trend".into(), |at| {
+        format!("since {} UTC", at.strftime("%H:%M"))
+    });
     let (popularity, popularity_class) = change(topic.velocity);
     let (trend, trend_class) = topic
         .temporal_velocity
@@ -28,7 +36,7 @@ pub fn TopicCard(topic: Topic) -> impl IntoView {
                     <dd class="score">{percent(topic.pulse_score)}</dd>
                 </div>
                 <div>
-                    <dt>"vs. last snapshot"</dt>
+                    <dt>{since}</dt>
                     <dd class=trend_class>{trend}</dd>
                 </div>
                 <div>

@@ -1,0 +1,16 @@
+[package]
+name = "community-pulse-api"
+description = "Replies of the Community Pulse HTTP API"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+community-pulse.workspace = true
+jiff.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true

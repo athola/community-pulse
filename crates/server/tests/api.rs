@@ -11,10 +11,8 @@ use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
-use community_pulse::GraphResponse;
-use community_pulse_server::{
-    CompareResponse, HackerNews, PulseResponse, PulseService, RateLimit, Schedule, Timeouts, router,
-};
+use community_pulse_api::{CompareResponse, GraphResponse, PulseResponse};
+use community_pulse_server::{HackerNews, PulseService, RateLimit, Schedule, Timeouts, router};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -261,12 +259,16 @@ async fn compare_lists_both_rankings() {
 #[tokio::test]
 async fn trends_are_measured_against_the_saved_baseline() {
     let dir = tempfile::tempdir().unwrap();
-    let saved = json!({"captured_at": chrono::Utc::now(), "mentions": {"python": 2}});
+    let since = jiff::Timestamp::now() - jiff::SignedDuration::from_mins(70);
+    let saved = json!([{"captured_at": since, "mentions": {"python": 2}}]);
     std::fs::write(dir.path().join("baseline.json"), saved.to_string()).unwrap();
     let app = TestApp::start_in(dir, FakeHn::default(), Schedule::default(), 1_000).await;
     let body: PulseResponse = app.json("/pulse/current").await;
     let trends: Vec<_> = body.topics.iter().map(|t| t.temporal_velocity).collect();
     assert_eq!(trends, [Some(1.5), Some(2.0), Some(2.0)]);
+    assert_eq!(body.trend_since, Some(since));
+    let graph: GraphResponse = app.json("/pulse/graph").await;
+    assert_eq!(graph.trend_since, Some(since));
 }
 
 #[tokio::test]

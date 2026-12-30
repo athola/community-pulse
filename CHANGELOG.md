@@ -19,6 +19,9 @@ The project is now a Rust library with a Rust server and a Leptos demo.
   be the top three topics.
 - Topics include `pulse_rank` and `mention_rank`.
 - `/pulse/compare` includes `captured_at` and `warning`.
+- `Topics` lets library users add topics or replace the built-in ones.
+- `trend_since` in `/pulse/current` and `/pulse/graph` tells which time trends
+  are measured from.
 
 ### Changed
 - The server computes one result every two minutes in the background and shares
@@ -30,6 +33,8 @@ The project is now a Rust library with a Rust server and a Leptos demo.
   topic, so posts about no known topic lowered it.
 - `temporal_velocity` is 2 for a topic that the baseline does not mention. It was
   empty before.
+- Trends compare with counts from about an hour ago. They used to start again
+  each time the single baseline was replaced.
 - Render deploys only after CI has passed.
 - Topics are identified by `slug`. `id` is gone, and edges refer to slugs.
 - Edges have `shared_posts` only; `weight` was the same number.

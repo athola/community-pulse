@@ -7,7 +7,7 @@ mod limit;
 mod serve;
 mod service;
 
-pub use api::{CompareResponse, PulseResponse, router};
+pub use api::router;
 pub use hn::HackerNews;
 pub use limit::RateLimit;
 pub use serve::{Timeouts, serve};
