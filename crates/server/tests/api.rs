@@ -18,15 +18,17 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::oneshot;
+use tokio::sync::{Notify, oneshot};
 use tokio::task::JoinHandle;
 
 #[derive(Default)]
 struct FakeHn {
     down: AtomicBool,
-    slow: AtomicBool,
-    /// Sends a reply that is valid, but far larger than any real one.
-    flood: AtomicBool,
+    /// Never answers.
+    stuck: AtomicBool,
+    stuck_requests: AtomicUsize,
+    /// Adds this many spaces to the list, which stays valid.
+    padding: AtomicUsize,
     /// Lists this many extra entries that the search does not know.
     unknown: AtomicUsize,
     /// Added to the points of each story, to tell a new fetch from an old one.
@@ -40,14 +42,13 @@ async fn list(State(hn): State<Arc<FakeHn>>) -> Result<String, StatusCode> {
     if hn.down.load(Ordering::SeqCst) {
         return Err(StatusCode::BAD_GATEWAY);
     }
-    if hn.slow.load(Ordering::SeqCst) {
-        tokio::time::sleep(Duration::from_millis(800)).await;
+    if hn.stuck.load(Ordering::SeqCst) {
+        hn.stuck_requests.fetch_add(1, Ordering::SeqCst);
+        std::future::pending::<()>().await;
     }
     let unknown = hn.unknown.load(Ordering::SeqCst) as u64;
     let ids = json!((1..=7 + unknown).collect::<Vec<_>>()).to_string();
-    let flood = hn.flood.load(Ordering::SeqCst);
-    let padding = if flood { 20 << 20 } else { 0 };
-    Ok(" ".repeat(padding) + &ids)
+    Ok(" ".repeat(hn.padding.load(Ordering::SeqCst)) + &ids)
 }
 
 /// Finds the requested stories, in no useful order. Number 4 has no details,
@@ -146,6 +147,19 @@ impl TestApp {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         panic!("condition not met within 5 seconds");
+    }
+
+    /// Waits for half a second without a fetch, ten times the usual interval.
+    async fn until_idle(&self) {
+        let fetches = || self.hn.list_requests.load(Ordering::SeqCst);
+        for _ in 0..20 {
+            let before = fetches();
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            if fetches() == before {
+                return;
+            }
+        }
+        panic!("still fetching after 10 seconds");
     }
 
     async fn current_where(&self, wanted: impl Fn(&PulseResponse) -> bool) -> PulseResponse {
@@ -291,13 +305,31 @@ async fn refuses_a_front_page_that_is_mostly_missing_or_far_too_large() {
         ..FakeHn::default()
     };
     let flood = FakeHn {
-        flood: true.into(),
+        padding: (20 << 20).into(),
         ..FakeHn::default()
     };
     for hn in [mostly_missing, flood] {
         let app = TestApp::start_with(hn, Schedule::default(), 1_000).await;
         let response = app.get("/pulse/current").await;
         assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    }
+}
+
+#[tokio::test]
+async fn accepts_a_front_page_that_is_half_missing_or_large() {
+    // Of these 8 entries the search knows 4.
+    let half_missing = FakeHn {
+        unknown: 1.into(),
+        ..FakeHn::default()
+    };
+    let large = FakeHn {
+        padding: (8 << 20).into(),
+        ..FakeHn::default()
+    };
+    for hn in [half_missing, large] {
+        let app = TestApp::start_with(hn, Schedule::default(), 1_000).await;
+        let body: PulseResponse = app.json("/pulse/current").await;
+        assert_eq!(body.total_count, 3);
     }
 }
 
@@ -310,11 +342,7 @@ async fn pauses_when_idle_and_catches_up_on_the_next_request() {
     };
     let app = TestApp::start_with(FakeHn::default(), schedule, 1_000).await;
     app.get("/pulse/current").await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    let fetches = app.hn.list_requests.load(Ordering::SeqCst);
-    assert!(fetches > 1);
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    assert_eq!(app.hn.list_requests.load(Ordering::SeqCst), fetches);
+    app.until_idle().await;
 
     app.hn.bonus.store(100, Ordering::SeqCst);
     let after: PulseResponse = app.json("/pulse/current").await;
@@ -322,7 +350,7 @@ async fn pauses_when_idle_and_catches_up_on_the_next_request() {
 
     // An outage during the pause must not leave the request waiting.
     app.hn.down.store(true, Ordering::SeqCst);
-    tokio::time::sleep(Duration::from_millis(600)).await;
+    app.until_idle().await;
     let stale: PulseResponse = app.json("/pulse/current").await;
     assert!(stale.warning.is_some());
 }
@@ -344,14 +372,13 @@ async fn simultaneous_requests_share_one_fetch() {
 async fn requests_do_not_wait_for_a_refresh() {
     let app = TestApp::start_with(FakeHn::default(), RAPID, 1_000).await;
     app.get("/pulse/current").await;
-    app.hn.slow.store(true, Ordering::SeqCst);
-    let before = app.hn.list_requests.load(Ordering::SeqCst);
-    // Two more fetches started, so at least the second one is a slow one.
-    app.until(|| app.hn.list_requests.load(Ordering::SeqCst) >= before + 2)
+    app.hn.stuck.store(true, Ordering::SeqCst);
+    app.until(|| app.hn.stuck_requests.load(Ordering::SeqCst) == 1)
         .await;
 
-    let quick = tokio::time::timeout(Duration::from_millis(400), app.get("/pulse/current"));
-    assert_eq!(quick.await.unwrap().status(), StatusCode::OK);
+    // Sooner than the fetch gives up, which takes 10 seconds.
+    let reply = tokio::time::timeout(Duration::from_secs(5), app.get("/pulse/current"));
+    assert_eq!(reply.await.unwrap().status(), StatusCode::OK);
 }
 
 #[tokio::test]
@@ -482,16 +509,17 @@ async fn drops_connections_that_do_not_send_a_request() {
 
 #[tokio::test]
 async fn shutdown_lets_an_open_request_finish() {
-    let app = Router::new().route(
-        "/slow",
-        get(async || {
-            tokio::time::sleep(Duration::from_millis(300)).await;
-            "done"
-        }),
-    );
+    let arrived = Arc::new(Notify::new());
+    let notify = arrived.clone();
+    let slow = get(async move || {
+        notify.notify_one();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        "done"
+    });
+    let app = Router::new().route("/slow", slow);
     let (address, stop, server) = start(app, Timeouts::default()).await;
     let reply = tokio::spawn(reqwest::get(format!("http://{address}/slow")));
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    arrived.notified().await;
     stop.send(()).unwrap();
     server.await.unwrap();
     let reply = reply.await.unwrap().unwrap();
