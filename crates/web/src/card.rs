@@ -14,8 +14,9 @@ pub fn TopicCard(
     /// Time of the counts that the trend is measured against.
     since: Option<Timestamp>,
 ) -> impl IntoView {
+    // With the date, because this can be a day or two ago.
     let since = since.map_or("trend".into(), |at| {
-        format!("since {} UTC", at.strftime("%H:%M"))
+        format!("since {} UTC", at.strftime("%-d %b, %H:%M"))
     });
     let (popularity, popularity_class) = change(topic.velocity);
     let (trend, trend_class) = topic

@@ -103,7 +103,8 @@ or such a pause. If Hacker News is down, the last result is served with a
 `warning`, or `503` if there is none yet.
 
 Replies hold `captured_at`, the time of the fetch. `trend_since` is the time of
-the counts that `temporal_velocity` compares with, usually about an hour earlier.
+the counts that `temporal_velocity` compares with, up to about a day earlier. Both
+are `null` until the server has an hour of history.
 
 Each client may make 120 requests to the `/pulse` endpoints in any minute: 60 at
 once, then one more each second. Beyond that it gets `429` with a `Retry-After`
@@ -114,7 +115,7 @@ header.
 | `PORT` | `8000` | Port to listen on |
 | `WEB_DIR` | `crates/web/dist` | Built web demo |
 | `TOPICS_PATH` | none | JSON file with more topics |
-| `BASELINE_PATH` | `data/baseline.json` | Where mention counts of the last hours are kept |
+| `BASELINE_PATH` | `data/baseline.json` | Where mention counts of the last two days are kept |
 | `RATE_LIMIT` | `120` | Most requests per client in any minute |
 | `CLIENT_IP_HEADER` | none | Header holding the client's address |
 | `RUST_LOG` | `info` | Log filter |
@@ -178,7 +179,9 @@ make hooks               # install git hooks (needs pre-commit)
 [`render.yaml`](render.yaml) deploys the Docker image to
 [Render](https://dashboard.render.com): choose New, then Blueprint, and select
 this repository. It deploys once CI has passed. Render's free disk is temporary,
-so each deploy, restart or wake-up from idling starts the trends afresh.
+so trends start again an hour after each deploy, restart or wake-up from idling.
+To keep them, add a persistent disk (a paid feature) and point `BASELINE_PATH` at
+a file on it.
 
 The blueprint reads client addresses from `CF-Connecting-IP`, which Render does
 not document. If the log says "no client address in header", change

@@ -274,6 +274,17 @@ async fn trends_are_measured_against_the_saved_baseline() {
 }
 
 #[tokio::test]
+async fn there_are_no_trends_until_there_is_enough_history() {
+    let app = TestApp::start_with(FakeHn::default(), RAPID, 1_000).await;
+    let first: PulseResponse = app.json("/pulse/current").await;
+    let later = app
+        .current_where(|p| p.captured_at != first.captured_at)
+        .await;
+    assert_eq!(later.trend_since, None);
+    assert!(later.topics.iter().all(|t| t.temporal_velocity.is_none()));
+}
+
+#[tokio::test]
 async fn refuses_a_front_page_that_is_mostly_missing_or_far_too_large() {
     let mostly_missing = FakeHn {
         unknown: 20.into(),

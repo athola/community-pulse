@@ -35,8 +35,9 @@ The project is now a Rust library with a Rust server and a Leptos demo.
   topic, so posts about no known topic lowered it.
 - `temporal_velocity` is 2 for a topic that the baseline does not mention. It was
   empty before.
-- Trends compare with counts from about an hour ago. They used to start again
-  each time the single baseline was replaced.
+- Trends compare with counts from up to a day ago, and are empty until there is an
+  hour of history. They used to start again each time the single baseline was
+  replaced.
 - Render deploys only after CI has passed.
 - Topics are identified by `slug`. `id` is gone, and edges refer to slugs.
 - Edges have `shared_posts` only; `weight` was the same number.

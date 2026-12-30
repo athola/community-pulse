@@ -1,7 +1,8 @@
 //! Keeps recent mention counts, which trends are measured against.
 //!
-//! Comparing with counts from about an hour ago needs several snapshots. With a
-//! single one, all trends would start again from nothing at each replacement.
+//! Counts hardly move within an hour but clearly do within a day, so a day is the
+//! aim. That needs several snapshots. With a single one, all trends would start
+//! again from nothing at each replacement.
 
 use std::fs;
 use std::io;
@@ -12,11 +13,14 @@ use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
 /// How far back to compare, once there is that much history.
-const COMPARE_AFTER: SignedDuration = SignedDuration::from_hours(1);
+const COMPARE_AFTER: SignedDuration = SignedDuration::from_hours(24);
+/// With less history than this there is no baseline. Nearly all counts would be
+/// the same, which would look like a finding.
+const MIN_AGE: SignedDuration = SignedDuration::from_hours(1);
 /// Time between snapshots.
-const SPACING: SignedDuration = SignedDuration::from_mins(10);
+const SPACING: SignedDuration = SignedDuration::from_mins(30);
 /// Older counts say little about what is emerging now.
-const MAX_AGE: SignedDuration = SignedDuration::from_hours(24);
+const MAX_AGE: SignedDuration = SignedDuration::from_hours(48);
 
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Snapshot {
@@ -46,20 +50,20 @@ impl BaselineStore {
         Self { path, snapshots }
     }
 
-    /// The counts to compare with: the latest that are at least an hour old, or
-    /// else the oldest there are.
+    /// The counts to compare with: the latest that are at least a day old, or else
+    /// the oldest there are, if those are at least an hour old.
     pub fn baseline(&mut self, now: Timestamp) -> Option<&Snapshot> {
         // Also drops times far in the future, left by a clock that was wrong.
         self.snapshots
             .retain(|s| now.duration_since(s.captured_at).abs() <= MAX_AGE);
-        let old_enough = |s: &&Snapshot| now.duration_since(s.captured_at) >= COMPARE_AFTER;
+        let age = |s: &Snapshot| now.duration_since(s.captured_at);
         self.snapshots
             .iter()
-            .rfind(old_enough)
-            .or(self.snapshots.first())
+            .rfind(|s| age(s) >= COMPARE_AFTER)
+            .or(self.snapshots.first().filter(|s| age(s) >= MIN_AGE))
     }
 
-    /// Records the counts, unless the last snapshot is less than 10 minutes old.
+    /// Records the counts, unless the last snapshot is less than half an hour old.
     ///
     /// A failed write is logged, not returned: the history still works until the
     /// process restarts.
@@ -97,12 +101,17 @@ mod tests {
     use super::*;
     use community_pulse::{Post, compute};
 
-    fn topics(rust_posts: usize) -> Vec<Topic> {
+    /// In minutes.
+    const DAY: i64 = 24 * 60;
+
+    fn topics(rust_mentions: u32) -> Vec<Topic> {
         let post = Post {
             title: "Rust news".into(),
             ..Post::default()
         };
-        compute(&vec![post; rust_posts], &Baseline::new()).topics
+        let mut topics = compute(&[post], &Baseline::new()).topics;
+        topics[0].mention_count = rust_mentions;
+        topics
     }
 
     fn minute(n: i64) -> Timestamp {
@@ -115,38 +124,39 @@ mod tests {
     }
 
     #[test]
-    fn the_baseline_stays_about_an_hour_behind() {
+    fn the_baseline_goes_back_from_an_hour_to_a_day() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("nested/baseline.json");
         let mut store = BaselineStore::open(path.clone());
-        assert_eq!(rust(&mut store, 0), None);
-        // A refresh every 2 minutes, for 5 hours. The count tells the time.
-        for now in (0..300).step_by(2) {
-            if now > 0 {
-                let age = now - i64::from(rust(&mut store, now).unwrap() - 1);
-                let expected = if now < 60 { now..=now } else { 60..=69 };
-                assert!(expected.contains(&age), "{age} minutes old at {now}");
+        // A refresh every 2 minutes, for 3 days. The count tells the time.
+        for now in (0..3 * DAY).step_by(2) {
+            let age = rust(&mut store, now).map(|count| now - i64::from(count - 1));
+            match now {
+                0..60 => assert_eq!(age, None, "at {now}"),
+                60..DAY => assert_eq!(age, Some(now)),
+                _ => assert!((DAY..DAY + 30).contains(&age.unwrap()), "{age:?} at {now}"),
             }
-            store.record(&topics(now as usize + 1), minute(now));
-            assert!(store.snapshots.len() <= 8);
+            store.record(&topics(now as u32 + 1), minute(now));
+            assert!(store.snapshots.len() <= 50);
         }
         // Survives a restart.
-        let expected = rust(&mut store, 300);
-        assert_eq!(rust(&mut BaselineStore::open(path), 300), expected);
+        let expected = rust(&mut store, 3 * DAY);
+        assert!(expected.is_some());
+        assert_eq!(rust(&mut BaselineStore::open(path), 3 * DAY), expected);
     }
 
     #[test]
-    fn forgets_counts_from_another_day() {
+    fn forgets_counts_older_than_two_days() {
         let dir = tempfile::tempdir().unwrap();
         let mut store = BaselineStore::open(dir.path().join("baseline.json"));
         store.record(&topics(3), minute(0));
-        assert_eq!(rust(&mut store, 24 * 60), Some(3));
-        assert_eq!(rust(&mut store, 24 * 60 + 1), None);
+        assert_eq!(rust(&mut store, 2 * DAY), Some(3));
+        assert_eq!(rust(&mut store, 2 * DAY + 1), None);
         // A clock that was a year ahead does not stop the recording for a year.
-        store.record(&topics(4), minute(365 * 24 * 60));
+        store.record(&topics(4), minute(365 * DAY));
         assert_eq!(rust(&mut store, 0), None);
         store.record(&topics(5), minute(0));
-        assert_eq!(rust(&mut store, 1), Some(5));
+        assert_eq!(rust(&mut store, 60), Some(5));
     }
 
     #[test]
@@ -156,6 +166,6 @@ mod tests {
         fs::write(&path, "not json").unwrap();
         let mut store = BaselineStore::open(path);
         store.record(&[], minute(0));
-        assert_eq!(rust(&mut store, 0), None);
+        assert_eq!(rust(&mut store, 60), None);
     }
 }

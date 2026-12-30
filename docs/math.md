@@ -30,10 +30,19 @@ filling the score on volume alone.
 baseline's. It is reported but does not affect the score. A topic that the
 baseline does not mention gets 2. Without a baseline there is no value.
 
-The server saves its counts every 10 minutes and compares with the latest that
-are at least an hour old. In its first hour it uses the oldest it has, so early
-trends are weak. Counts over a day old are dropped. `trend_since` gives the time
-of the counts used.
+The server saves its counts every 30 minutes and compares with the latest that
+are at least a day old, or the oldest it has until then. With less than an hour
+of history it reports no trend. Counts over two days old are dropped.
+`trend_since` gives the time of the counts used.
+
+A day is long enough for counts to move. In 22 real snapshots from December 2025,
+they changed by 1.5 stories per topic from one day to the next. In an hour they
+hardly change, so a trend over minutes would nearly always read "no change".
+
+Rebuilding yesterday's front page from the search API would give trends right
+after a start, but it is not accurate enough. Tested on the same snapshots, for
+topics with at least 4 mentions it told rising, steady and falling apart 70% of
+the time. Comparing with each topic's usual count did so 75% of the time.
 
 ## Topic graph
 
@@ -88,9 +97,10 @@ Topics are matched by whole words. The built-in ones are in
 [`topics.rs`](../crates/core/src/topics.rs), and callers can add others with
 `Topics`.
 
-Some names are also ordinary words. Of the built-in ones, these are Go, Rust, Cargo, React and Angular. For
-these, [`sense.rs`](../crates/core/src/sense.rs) looks at the words on either
-side. The first rule that applies decides:
+Some names are also ordinary words. Of the built-in ones, these are Go, Rust,
+Cargo, React and Angular. For these,
+[`sense.rs`](../crates/core/src/sense.rs) looks at the words on either side. The
+first rule that applies decides:
 
 1. A hyphenated word that is not the technology, as in "go**-to**".
 2. A word before it that signals the technology, as in "written **in** go".
