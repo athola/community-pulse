@@ -64,7 +64,9 @@ let topics = Topics::default().with("zig", "Zig", ["zig", "ziglang*"]);
 let pulse = topics.compute(&posts, &Baseline::new());
 ```
 
-Keywords match whole words in any case. A final `*` allows any ending.
+Keywords match whole words in any case. A final `*` allows any ending. For a word
+with other meanings, use `with_topic` and give the words around it that tell
+which is meant, as the library does for Go and Rust.
 
 ## Run the demo
 
@@ -111,6 +113,7 @@ header.
 |----------|---------|---------|
 | `PORT` | `8000` | Port to listen on |
 | `WEB_DIR` | `crates/web/dist` | Built web demo |
+| `TOPICS_PATH` | none | JSON file with more topics |
 | `BASELINE_PATH` | `data/baseline.json` | Where mention counts of the last hours are kept |
 | `RATE_LIMIT` | `120` | Most requests per client in any minute |
 | `CLIENT_IP_HEADER` | none | Header holding the client's address |
@@ -119,6 +122,45 @@ header.
 Set `CLIENT_IP_HEADER` behind a reverse proxy, or all visitors share one limit.
 Choose a header the proxy overwrites, such as `CF-Connecting-IP` on Cloudflare.
 Clients can forge any other, including the start of `X-Forwarded-For`.
+
+### Add topics
+
+Set `TOPICS_PATH` to a file such as:
+
+```json
+{
+  "topics": [
+    { "slug": "zig", "label": "Zig", "keywords": ["zig", "ziglang*"] },
+    {
+      "slug": "swift",
+      "label": "Swift",
+      "keywords": ["swiftui", "swiftdata"],
+      "ambiguous": [
+        {
+          "word": "swift",
+          "topic_before": ["in", "using"],
+          "other_before": ["taylor"],
+          "other_after": ["response"],
+          "topic_after": ["compiler", "package"],
+          "otherwise": "topic_if_capitalized"
+        }
+      ]
+    }
+  ]
+}
+```
+
+A topic with a built-in slug, such as `rust`, replaces the built-in one. Add
+`"built_in": false` to use only the topics in the file. `otherwise` says what the
+word means if its neighbours do not tell: `topic`, `topic_if_capitalized` or
+`other`. The server does not start if the file has a mistake.
+
+With Docker, mount the file:
+
+```bash
+docker run --rm -p 8000:8000 -v "$PWD/topics.json:/topics.json:ro" \
+  -e TOPICS_PATH=/topics.json community-pulse
+```
 
 ## Develop
 

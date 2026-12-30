@@ -27,6 +27,8 @@
 //! assert_eq!(pulse.edges[0].shared_posts, 1);
 //! ```
 
+use std::sync::LazyLock;
+
 mod graph;
 mod model;
 mod pulse;
@@ -37,11 +39,13 @@ pub use model::{
     Baseline, Cluster, Edge, Post, Pulse, RankChange, RankComparison, SamplePost, Topic,
 };
 pub use pulse::compare_rankings;
-pub use topics::Topics;
+pub use sense::{Otherwise, Sense};
+pub use topics::{TopicDef, Topics};
 
 /// Finds the built-in topics in `posts` and ranks them by pulse score.
 ///
 /// Use [`Topics`] to look for others.
 pub fn compute(posts: &[Post], baseline: &Baseline) -> Pulse {
-    Topics::default().compute(posts, baseline)
+    static BUILT_IN: LazyLock<Topics> = LazyLock::new(Topics::default);
+    BUILT_IN.compute(posts, baseline)
 }

@@ -1,6 +1,6 @@
 //! Uses the library as a caller with its own topics would.
 
-use community_pulse::{Baseline, Post, Pulse, Topics, compute};
+use community_pulse::{Baseline, Otherwise, Post, Pulse, Sense, TopicDef, Topics, compute};
 
 fn pulse(topics: &Topics, titles: &[&str]) -> Pulse {
     let posts: Vec<_> = titles
@@ -62,4 +62,40 @@ fn compute_uses_the_built_in_topics() {
         compute(&posts, &baseline),
         Topics::default().compute(&posts, &baseline)
     );
+}
+
+#[test]
+fn neighbours_decide_what_a_custom_word_means() {
+    let words = |list: &[&str]| list.iter().map(|&w| w.into()).collect();
+    let swift = |otherwise| {
+        Topics::empty().with_topic(TopicDef {
+            slug: "swift".into(),
+            label: "Swift".into(),
+            keywords: words(&["SwiftUI"]),
+            ambiguous: vec![Sense {
+                word: " Swift".into(),
+                topic_before: words(&["In"]),
+                other_before: words(&["Taylor"]),
+                other_after: words(&["Response"]),
+                topic_after: words(&["Compiler"]),
+                otherwise,
+            }],
+        })
+    };
+    let found = |topics: &Topics, title: &str| !slugs(topics, &[title]).is_empty();
+
+    let topics = swift(Otherwise::default());
+    for title in [
+        "Swift 6.2",
+        "an app in swift",
+        "the swift compiler",
+        "swiftui",
+    ] {
+        assert!(found(&topics, title), "{title}");
+    }
+    for title in ["Taylor Swift tour", "Swift response", "a swift end"] {
+        assert!(!found(&topics, title), "{title}");
+    }
+    assert!(found(&swift(Otherwise::Topic), "a swift end"));
+    assert!(!found(&swift(Otherwise::Other), "Swift"));
 }

@@ -88,7 +88,7 @@ Topics are matched by whole words. The built-in ones are in
 [`topics.rs`](../crates/core/src/topics.rs), and callers can add others with
 `Topics`.
 
-Some built-in names are also ordinary words: Go, Rust, Cargo, React and Angular. For
+Some names are also ordinary words. Of the built-in ones, these are Go, Rust, Cargo, React and Angular. For
 these, [`sense.rs`](../crates/core/src/sense.rs) looks at the words on either
 side. The first rule that applies decides:
 

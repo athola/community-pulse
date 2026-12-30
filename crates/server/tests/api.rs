@@ -11,6 +11,7 @@ use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
+use community_pulse::Topics;
 use community_pulse_api::{CompareResponse, GraphResponse, PulseResponse};
 use community_pulse_server::{HackerNews, PulseService, RateLimit, Schedule, Timeouts, router};
 use serde_json::{Value, json};
@@ -121,6 +122,7 @@ impl TestApp {
         std::fs::write(dir.path().join("index.html"), "<title>demo</title>").unwrap();
         let service = PulseService::start(
             HackerNews::with_base_urls(hn_url.clone(), hn_url).unwrap(),
+            Topics::default(),
             dir.path().join("baseline.json"),
             schedule,
         );

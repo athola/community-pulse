@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use community_pulse::{Pulse, compute};
+use community_pulse::{Pulse, Topics};
 use jiff::Timestamp;
 use tokio::sync::watch;
 use tokio::time::Instant;
@@ -74,11 +74,23 @@ pub struct PulseService {
 
 impl PulseService {
     /// Starts fetching at once. Must be called within a Tokio runtime.
-    pub fn start(source: HackerNews, baseline_path: PathBuf, schedule: Schedule) -> Self {
+    pub fn start(
+        source: HackerNews,
+        topics: Topics,
+        baseline_path: PathBuf,
+        schedule: Schedule,
+    ) -> Self {
         let (status_sender, status) = watch::channel(Status::default());
         let (last_asked, asked) = watch::channel(Instant::now());
         let baseline = Arc::new(Mutex::new(BaselineStore::open(baseline_path)));
-        tokio::spawn(keep_fresh(source, baseline, schedule, status_sender, asked));
+        tokio::spawn(keep_fresh(
+            source,
+            topics,
+            baseline,
+            schedule,
+            status_sender,
+            asked,
+        ));
         Self {
             status,
             last_asked: Arc::new(last_asked),
@@ -103,16 +115,18 @@ impl PulseService {
 
 async fn keep_fresh(
     source: HackerNews,
+    topics: Topics,
     baseline: Arc<Mutex<BaselineStore>>,
     schedule: Schedule,
     status: watch::Sender<Status>,
     mut asked: watch::Receiver<Instant>,
 ) {
     let source = Arc::new(source);
+    let topics = Arc::new(topics);
     loop {
         // A task of its own, so that a panic counts as a failed refresh. If it
         // ended this loop, no request would be answered again.
-        let refreshed = tokio::spawn(refresh(source.clone(), baseline.clone()))
+        let refreshed = tokio::spawn(refresh(source.clone(), topics.clone(), baseline.clone()))
             .await
             .inspect_err(|error| tracing::error!(%error, "refresh failed"))
             .unwrap_or(None);
@@ -146,7 +160,11 @@ async fn keep_fresh(
     }
 }
 
-async fn refresh(source: Arc<HackerNews>, baseline: Arc<Mutex<BaselineStore>>) -> Option<Reading> {
+async fn refresh(
+    source: Arc<HackerNews>,
+    topics: Arc<Topics>,
+    baseline: Arc<Mutex<BaselineStore>>,
+) -> Option<Reading> {
     let posts = source
         .top_stories(STORIES)
         .await
@@ -158,7 +176,7 @@ async fn refresh(source: Arc<HackerNews>, baseline: Arc<Mutex<BaselineStore>>) -
         let captured_at = Timestamp::now();
         let earlier = baseline.baseline(captured_at).cloned();
         let trend_since = earlier.as_ref().map(|s| s.captured_at);
-        let pulse = compute(&posts, &earlier.map(|s| s.mentions).unwrap_or_default());
+        let pulse = topics.compute(&posts, &earlier.map(|s| s.mentions).unwrap_or_default());
         baseline.record(&pulse.topics, captured_at);
         tracing::info!(
             posts = posts.len(),

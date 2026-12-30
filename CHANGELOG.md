@@ -19,7 +19,9 @@ The project is now a Rust library with a Rust server and a Leptos demo.
   be the top three topics.
 - Topics include `pulse_rank` and `mention_rank`.
 - `/pulse/compare` includes `captured_at` and `warning`.
-- `Topics` lets library users add topics or replace the built-in ones.
+- `Topics` lets library users add topics or replace the built-in ones. `Sense`
+  describes words that have other meanings.
+- `TOPICS_PATH` names a file with more topics for the server.
 - `trend_since` in `/pulse/current` and `/pulse/graph` tells which time trends
   are measured from.
 

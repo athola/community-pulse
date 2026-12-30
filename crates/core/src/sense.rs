@@ -1,70 +1,105 @@
-//! Decides whether an ambiguous word names a technology, from its neighbours.
+//! Decides whether an ambiguous word names a topic, from its neighbours.
 //!
 //! The rules form a decision list: the first that applies decides. A word right
 //! beside the ambiguous one is the strongest evidence of its meaning (Yarowsky
 //! 1995, <https://aclanthology.org/P95-1026>).
 
-pub(crate) struct Sense {
-    /// The ambiguous word, in lowercase.
-    pub word: &'static str,
-    /// Words just before it that show it is the technology.
-    pub tech_before: &'static [&'static str],
-    /// Words just before it that show it is not.
-    pub other_before: &'static [&'static str],
-    /// Words just after it that show it is not.
-    pub other_after: &'static [&'static str],
-    /// Words just after it that show it is the technology.
-    pub tech_after: &'static [&'static str],
+use serde::{Deserialize, Serialize};
+
+/// An ambiguous word that names a topic only in some contexts.
+///
+/// The first of these that applies decides what the word means:
+///
+/// 1. It is joined by a hyphen to a word in `other_after`: something else.
+/// 2. It follows a word in `topic_before`: the topic.
+/// 3. It is beside a word in `other_before` or `other_after`: something else.
+/// 4. It comes before a word in `topic_after`, or a version such as 1.30: the
+///    topic.
+/// 5. Neither: `otherwise` decides.
+///
+/// Each entry is a single word of letters and digits, in any case.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Sense {
+    /// The ambiguous word.
+    pub word: String,
+    /// Words just before it that show it is the topic, as in "written *in* go".
+    pub topic_before: Vec<String>,
+    /// Words just before it that show it is not, as in "*let* go".
+    pub other_before: Vec<String>,
+    /// Words just after it that show it is not, as in "go *home*".
+    pub other_after: Vec<String>,
+    /// Words just after it that show it is the topic, as in "go *compiler*".
+    pub topic_after: Vec<String>,
     /// What to assume when no neighbour decides.
     pub otherwise: Otherwise,
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum Otherwise {
-    Tech,
-    TechIfCapitalized,
-    NotTech,
+/// What an ambiguous word means when its neighbours do not tell.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Otherwise {
+    /// The topic.
+    Topic,
+    /// The topic if written like "Go", but not like "go" or "GO".
+    #[default]
+    TopicIfCapitalized,
+    /// Something else.
+    Other,
 }
 
 impl Sense {
-    /// Whether any use of the word in `text` means the technology.
-    pub fn found_in(&self, text: &str) -> bool {
+    /// Puts all words in the form that [`Word::is`] compares with.
+    pub(crate) fn normalize(&mut self) {
+        let lists = [
+            &mut self.topic_before,
+            &mut self.other_before,
+            &mut self.other_after,
+            &mut self.topic_after,
+        ];
+        for word in lists.into_iter().flatten().chain([&mut self.word]) {
+            *word = word.trim().to_lowercase();
+        }
+    }
+
+    /// Whether any use of the word in `text` means the topic.
+    pub(crate) fn found_in(&self, text: &str) -> bool {
         let words: Vec<Word> = words(text).collect();
         words.iter().enumerate().any(|(i, word)| {
-            word.is(self.word) && {
+            word.is(&self.word) && {
                 let before = i.checked_sub(1).map(|b| &words[b]);
                 let before = before.filter(|b| b.adjoins(word, text));
                 let after = words.get(i + 1).filter(|a| word.adjoins(a, text));
-                self.is_tech(text, word, before, after)
+                self.is_topic(text, word, before, after)
             }
         })
     }
 
-    fn is_tech(
+    fn is_topic(
         &self,
         text: &str,
         word: &Word,
         before: Option<&Word>,
         after: Option<&Word>,
     ) -> bool {
-        let any = |neighbour: Option<&Word>, list: &[&str]| {
+        let any = |neighbour: Option<&Word>, list: &[String]| {
             neighbour.is_some_and(|n| list.iter().any(|entry| n.is(entry)))
         };
         // "Go-to" and "go-ahead" are single words, whatever comes before them.
         let compound = after.filter(|a| word.hyphenated(a, text));
-        if any(compound, self.other_after) {
+        if any(compound, &self.other_after) {
             false
-        } else if any(before, self.tech_before) {
+        } else if any(before, &self.topic_before) {
             true
-        } else if any(before, self.other_before) || any(after, self.other_after) {
+        } else if any(before, &self.other_before) || any(after, &self.other_after) {
             false
-        } else if any(after, self.tech_after) || after.is_some_and(|a| a.is_version(text)) {
+        } else if any(after, &self.topic_after) || after.is_some_and(|a| a.is_version(text)) {
             true
         } else {
             match self.otherwise {
-                Otherwise::Tech => true,
-                Otherwise::TechIfCapitalized => word.is_capitalized(),
-                Otherwise::NotTech => false,
+                Otherwise::Topic => true,
+                Otherwise::TopicIfCapitalized => word.is_capitalized(),
+                Otherwise::Other => false,
             }
         }
     }
