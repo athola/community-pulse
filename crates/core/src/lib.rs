@@ -5,7 +5,8 @@
 //! crate does no I/O, so it runs the same on a server and in the browser.
 //!
 //! It recognises ten fixed technology topics, such as Rust, databases and
-//! security. Posts about anything else are counted but name no topic.
+//! security. Posts about anything else count only as authors and are otherwise
+//! ignored.
 //!
 //! ```
 //! use community_pulse::{Baseline, Post, compute};

@@ -30,6 +30,8 @@ struct FakeHn {
     flood: AtomicBool,
     /// Lists this many extra entries that the search does not know.
     unknown: AtomicUsize,
+    /// Added to the points of each story, to tell a new fetch from an old one.
+    bonus: AtomicUsize,
     list_requests: AtomicUsize,
     searches: AtomicUsize,
 }
@@ -57,7 +59,8 @@ async fn search(
 ) -> Json<Value> {
     hn.searches.fetch_add(1, Ordering::SeqCst);
     let requested = |id: u64| query["tags"].contains(&format!("story_{id}"));
-    let story = |id: u64, title: &str, author: &str| json!({"objectID": id.to_string(), "title": title, "author": author, "points": id, "num_comments": 4});
+    let bonus = hn.bonus.load(Ordering::SeqCst) as u64;
+    let story = |id: u64, title: &str, author: &str| json!({"objectID": id.to_string(), "title": title, "author": author, "points": id + bonus, "num_comments": 4});
     let hits: Vec<Value> = [
         (4, json!({"objectID": "4"})),
         (
@@ -291,16 +294,16 @@ async fn pauses_when_idle_and_catches_up_on_the_next_request() {
         ..RAPID
     };
     let app = TestApp::start_with(FakeHn::default(), schedule, 1_000).await;
-    let before: PulseResponse = app.json("/pulse/current").await;
+    app.get("/pulse/current").await;
     tokio::time::sleep(Duration::from_millis(500)).await;
     let fetches = app.hn.list_requests.load(Ordering::SeqCst);
     assert!(fetches > 1);
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(app.hn.list_requests.load(Ordering::SeqCst), fetches);
 
-    let asked_at = chrono::Utc::now();
+    app.hn.bonus.store(100, Ordering::SeqCst);
     let after: PulseResponse = app.json("/pulse/current").await;
-    assert!(before.captured_at < asked_at && after.captured_at >= asked_at);
+    assert_eq!(after.topics[0].sample_posts[0].score, 103);
 
     // An outage during the pause must not leave the request waiting.
     app.hn.down.store(true, Ordering::SeqCst);
@@ -350,9 +353,10 @@ async fn an_outage_marks_data_stale_until_it_ends() {
     let compare: CompareResponse = app.json("/pulse/compare").await;
     assert_eq!(compare.warning, stale.warning);
 
+    app.hn.bonus.store(100, Ordering::SeqCst);
     app.hn.down.store(false, Ordering::SeqCst);
     let recovered = app.current_where(|p| p.warning.is_none()).await;
-    assert!(recovered.captured_at > stale.captured_at);
+    assert_eq!(recovered.topics[0].sample_posts[0].score, 103);
 }
 
 #[tokio::test]

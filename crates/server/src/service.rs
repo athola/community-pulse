@@ -106,8 +106,14 @@ async fn keep_fresh(
     status: watch::Sender<Status>,
     mut asked: watch::Receiver<Instant>,
 ) {
+    let source = Arc::new(source);
     loop {
-        let refreshed = refresh(&source, &baseline).await;
+        // A task of its own, so that a panic counts as a failed refresh. If it
+        // ended this loop, no request would be answered again.
+        let refreshed = tokio::spawn(refresh(source.clone(), baseline.clone()))
+            .await
+            .inspect_err(|error| tracing::error!(%error, "refresh failed"))
+            .unwrap_or(None);
         let wait = if refreshed.is_some() {
             schedule.after_success
         } else {
@@ -138,13 +144,12 @@ async fn keep_fresh(
     }
 }
 
-async fn refresh(source: &HackerNews, baseline: &Arc<Mutex<BaselineStore>>) -> Option<Reading> {
+async fn refresh(source: Arc<HackerNews>, baseline: Arc<Mutex<BaselineStore>>) -> Option<Reading> {
     let posts = source
         .top_stories(STORIES)
         .await
         .inspect_err(|error| tracing::error!(%error, "could not fetch stories"))
         .ok()?;
-    let baseline = baseline.clone();
     // Computing and writing to disk would hold up requests on this thread.
     let analysis = tokio::task::spawn_blocking(move || {
         let mut baseline = baseline.lock().unwrap_or_else(PoisonError::into_inner);
@@ -158,7 +163,6 @@ async fn refresh(source: &HackerNews, baseline: &Arc<Mutex<BaselineStore>>) -> O
         );
         Reading { pulse, captured_at }
     });
-    // A panic counts as a failed refresh.
     analysis
         .await
         .inspect_err(|error| tracing::error!(%error, "could not analyse stories"))
