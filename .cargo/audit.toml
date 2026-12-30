@@ -1,0 +1,4 @@
+[advisories]
+# "paste is unmaintained". Leptos still asks for it, but crates/paste stands in
+# for it and uses the maintained fork. The audit goes by the name alone.
+ignore = ["RUSTSEC-2024-0436"]
