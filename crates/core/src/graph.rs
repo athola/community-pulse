@@ -196,6 +196,12 @@ mod tests {
     }
 
     #[test]
+    fn middle_of_the_shortest_chain_lies_on_its_only_path() {
+        let chain = graph(3, &[(0, 1), (1, 2)]);
+        assert_close(&chain.betweenness(), &[0.0, 1.0, 0.0]);
+    }
+
+    #[test]
     fn betweenness_splits_equal_paths() {
         let square = graph(4, &[(0, 1), (1, 2), (2, 3), (3, 0)]);
         assert_close(&square.betweenness(), &[1.0 / 6.0; 4]);

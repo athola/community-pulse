@@ -160,6 +160,15 @@ mod tests {
     }
 
     #[test]
+    fn works_in_memory_if_the_file_cannot_be_read_or_written() {
+        let dir = tempfile::tempdir().unwrap();
+        // A folder in place of the file.
+        let mut store = BaselineStore::open(dir.path().into());
+        store.record(&topics(3), minute(0));
+        assert_eq!(rust(&mut store, 60), Some(3));
+    }
+
+    #[test]
     fn ignores_an_invalid_file_and_empty_updates() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("baseline.json");

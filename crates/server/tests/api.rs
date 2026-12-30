@@ -442,15 +442,21 @@ async fn sends_files_that_were_compressed_in_advance() {
 
 /// Serves one route that never answers, until told to stop.
 async fn start_stuck(timeouts: Timeouts) -> (SocketAddr, oneshot::Sender<()>, JoinHandle<()>) {
-    let app = Router::new()
-        .route("/stuck", get(std::future::pending::<()>))
-        .into_make_service_with_connect_info();
+    let app = Router::new().route("/stuck", get(std::future::pending::<()>));
+    start(app, timeouts).await
+}
+
+/// Serves `app` until told to stop.
+async fn start(
+    app: Router,
+    timeouts: Timeouts,
+) -> (SocketAddr, oneshot::Sender<()>, JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let (stop, stopped) = oneshot::channel::<()>();
     let server = tokio::spawn(community_pulse_server::serve(
         listener,
-        app,
+        app.into_make_service_with_connect_info(),
         timeouts,
         async { _ = stopped.await },
     ));
@@ -472,6 +478,24 @@ async fn drops_connections_that_do_not_send_a_request() {
         let closed = tokio::time::timeout(Duration::from_secs(5), closed).await;
         assert!(closed.is_ok(), "still open after {sent:?}");
     }
+}
+
+#[tokio::test]
+async fn shutdown_lets_an_open_request_finish() {
+    let app = Router::new().route(
+        "/slow",
+        get(async || {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            "done"
+        }),
+    );
+    let (address, stop, server) = start(app, Timeouts::default()).await;
+    let reply = tokio::spawn(reqwest::get(format!("http://{address}/slow")));
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    stop.send(()).unwrap();
+    server.await.unwrap();
+    let reply = reply.await.unwrap().unwrap();
+    assert_eq!(reply.text().await.unwrap(), "done");
 }
 
 #[tokio::test]

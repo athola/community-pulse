@@ -1,5 +1,7 @@
 use std::env;
+use std::fmt::Display;
 use std::path::PathBuf;
+use std::str::FromStr;
 
 use community_pulse::Topics;
 use community_pulse_server::{
@@ -17,19 +19,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         )
         .init();
 
-    let port: u16 = var("PORT", "8000").parse()?;
+    let port: u16 = parse("PORT", &var("PORT", "8000"))?;
     let web_dir = PathBuf::from(var("WEB_DIR", "crates/web/dist"));
     let baseline = PathBuf::from(var("BASELINE_PATH", "data/baseline.json"));
 
     let topics = match env::var_os("TOPICS_PATH") {
-        Some(path) => read_topics(path.as_ref())?,
+        Some(path) => {
+            read_topics(path.as_ref()).map_err(|error| format!("TOPICS_PATH: {error}"))?
+        }
         None => Topics::default(),
     };
 
     let ip_header = env::var("CLIENT_IP_HEADER").ok();
     let limit = RateLimit::new(
-        var("RATE_LIMIT", "120").parse()?,
-        ip_header.map(|name| name.parse()).transpose()?,
+        parse("RATE_LIMIT", &var("RATE_LIMIT", "120"))?,
+        ip_header
+            .map(|name| parse("CLIENT_IP_HEADER", &name))
+            .transpose()?,
     );
 
     let service = PulseService::start(HackerNews::new()?, topics, baseline, Schedule::default());
@@ -50,4 +56,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 
 fn var(name: &str, default: &str) -> String {
     env::var(name).unwrap_or_else(|_| default.into())
+}
+
+/// Names the setting in the error, which would otherwise only say what is wrong.
+fn parse<T: FromStr<Err: Display>>(name: &str, value: &str) -> Result<T, String> {
+    value
+        .parse()
+        .map_err(|error| format!("{name}={value}: {error}"))
 }

@@ -418,6 +418,27 @@ mod tests {
             ["combined signal effect"]
         );
 
+        // All strengths are given, each only above its threshold.
+        let mut strong = topic("a", 1, 3, 0.7);
+        strong.velocity = 2.5;
+        strong.unique_authors = MANY_AUTHORS + 1;
+        let mut at_threshold = topic("b", 1, 3, HIGH_CENTRALITY);
+        at_threshold.velocity = HIGH_VELOCITY;
+        at_threshold.unique_authors = MANY_AUTHORS;
+        let comparison = compare_rankings(&[strong, at_threshold]);
+        assert_eq!(
+            comparison.differences[0].reasons,
+            [
+                "high velocity (2.5x)".to_string(),
+                "high centrality (0.70)".to_string(),
+                format!("diverse authors ({})", MANY_AUTHORS + 1),
+            ]
+        );
+        assert_eq!(
+            comparison.differences[1].reasons,
+            ["combined signal effect"]
+        );
+
         // A strength must not be given as the reason for losing places.
         let loser = compare_rankings(&[topic("a", 3, 1, 0.7)]);
         assert_eq!(loser.differences[0].reasons, ["combined signal effect"]);
