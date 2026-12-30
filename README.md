@@ -30,7 +30,7 @@ Topics are ranked by five signals, not by mention count alone:
 
 ```toml
 [dependencies]
-community-pulse = { git = "https://github.com/athola/community-pulse" }
+community-pulse = { git = "https://github.com/athola/community-pulse", tag = "v0.2.0" }
 ```
 
 ```rust
@@ -51,6 +51,10 @@ for topic in &pulse.topics {
 
 `Baseline` holds earlier mention counts by topic. Pass one to get
 `temporal_velocity`, the change since then.
+
+The library recognises ten fixed topics: AI, Rust, Python, JavaScript, Go,
+databases, cloud, security, startups and open source. To add one, edit
+[`topics.rs`](crates/core/src/topics.rs).
 
 ## Run the demo
 
@@ -76,7 +80,7 @@ address on the same network. The page can be added to the home screen.
 |----------|---------|
 | `GET /health` | Health check |
 | `GET /pulse/current?limit=20&offset=0&min_score=0` | Ranked topics |
-| `GET /pulse/graph?min_edge_weight=2` | Topics, the links between them, and clusters |
+| `GET /pulse/graph?min_edge_weight=2` | Topics, links with at least that many shared posts, and clusters formed by all links |
 | `GET /pulse/compare` | Pulse ranking beside a plain mention ranking |
 
 While in use, the server refreshes its result in the background every two
@@ -85,6 +89,8 @@ minutes, with one request to the Hacker News API and one to its
 visitors. Requests wait for a fetch, usually a second or two, only after a start
 or such a pause. If Hacker News is down, the last result is served with a
 `warning`, or `503` if there is none yet.
+
+Replies hold `captured_at`, the time of the fetch.
 
 Each client may make 120 requests to the `/pulse` endpoints in any minute: 60 at
 once, then one more each second. Beyond that it gets `429` with a `Retry-After`
@@ -118,13 +124,16 @@ make hooks               # install git hooks (needs pre-commit)
 
 [`render.yaml`](render.yaml) deploys the Docker image to
 [Render](https://dashboard.render.com): choose New, then Blueprint, and select
-this repository. Render's free disk is temporary, so each deploy starts a new
-baseline. The blueprint reads client addresses from `CF-Connecting-IP`, which
-Render does not document. If the log says "no client address in header", change
+this repository. It deploys once CI has passed. Render's free disk is temporary,
+so each deploy, restart or wake-up from idling starts a new baseline.
+
+The blueprint reads client addresses from `CF-Connecting-IP`, which Render does
+not document. If the log says "no client address in header", change
 `CLIENT_IP_HEADER`.
 
-Pushing a new version in `Cargo.toml` to `master` creates a tag. A tag builds
-the Docker image and a GitHub release.
+To release, push a new version in `Cargo.toml` to `master`. Once CI passes, it
+creates the tag and starts the [release workflow](.github/workflows/release.yml),
+which publishes the Docker image and a GitHub release.
 
 ## License
 

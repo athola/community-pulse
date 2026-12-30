@@ -12,12 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 The project is now a Rust library with a Rust server and a Leptos demo.
 
 ### Added
-- `community-pulse` library crate. Its scores match the Python version, apart
-  from the topic matching changes below.
+- `community-pulse` library crate. Its graph measures match the Python version.
+  Scores differ through the velocity and topic matching changes below.
 - Graph view on phones, by touch or keyboard.
 - `clusters` in `/pulse/graph` are now connected groups of topics. They used to
   be the top three topics.
 - Topics include `pulse_rank` and `mention_rank`.
+- `/pulse/compare` includes `captured_at` and `warning`.
 
 ### Changed
 - The server computes one result every two minutes in the background and shares
@@ -25,6 +26,11 @@ The project is now a Rust library with a Rust server and a Leptos demo.
   after 10 minutes without visitors.
 - A refresh takes 2 requests, not 101: stories come from the Hacker News search
   API in one batch.
+- Velocity compares a topic with the average topic. It was divided by posts per
+  topic, so posts about no known topic lowered it.
+- `temporal_velocity` is 2 for a topic that the baseline does not mention. It was
+  empty before.
+- Render deploys only after CI has passed.
 - Topics are identified by `slug`. `id` is gone, and edges refer to slugs.
 - Edges have `shared_posts` only; `weight` was the same number.
 - All edges above `min_edge_weight` are returned, strongest first. Only the first
@@ -41,6 +47,14 @@ The project is now a Rust library with a Rust server and a Leptos demo.
 - The rate limit is 120 requests per client in any minute on `/pulse` endpoints,
   set with `RATE_LIMIT`. Behind a proxy, set `CLIENT_IP_HEADER`.
 
+### Fixed
+- Centrality was 0 for every topic when the graph had several groups of similar
+  size.
+- `/pulse/compare` no longer gives strong signals as the reason a topic lost
+  places.
+- New versions are released. The workflow that created the tag could not start
+  the release workflow.
+
 ### Removed
 - `/pulse/live`, which duplicated `/pulse/current`, and `num_stories`.
 - `snapshot_id` and `data_source` from responses.
@@ -49,6 +63,8 @@ The project is now a Rust library with a Rust server and a Leptos demo.
 - `PULSE_*` threshold variables. They are constants in the library.
 
 ### Security
+- Connections that send no request are closed after two minutes, and replies from
+  Hacker News are limited to 16 MiB.
 - The backup workflow published database dumps as GitHub releases.
 
 ## [0.1.7] - 2025-12-24
@@ -125,7 +141,10 @@ The project is now a Rust library with a Rust server and a Leptos demo.
 - Replace global singleton with @cache decorator in snapshot_store
 - Critical security and reliability issues from PR review
 
-[Unreleased]: https://github.com/athola/community-pulse/compare/v0.1.5...HEAD
+[Unreleased]: https://github.com/athola/community-pulse/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/athola/community-pulse/compare/v0.1.7...v0.2.0
+[0.1.7]: https://github.com/athola/community-pulse/compare/ae69ac9...v0.1.7
+[0.1.6]: https://github.com/athola/community-pulse/compare/v0.1.5...ae69ac9
 [0.1.5]: https://github.com/athola/community-pulse/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/athola/community-pulse/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/athola/community-pulse/compare/v0.1.2...v0.1.3
