@@ -10,12 +10,14 @@ use community_pulse::GraphResponse;
 use gloo_net::http::Request;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
+use leptos::wasm_bindgen::JsCast;
+use web_sys::{FocusOptions, HtmlElement};
 
 use card::TopicCard;
-use graph::TopicGraph;
+use graph::{Legend, TopicGraph};
 
 const REFRESH_EVERY: Duration = Duration::from_secs(60);
-/// Below this width the page uses its phone layout. Matches `style.css`.
+/// Below this width the page opens on cards and draws a taller graph.
 const PHONE_WIDTH: f64 = 768.0;
 
 fn main() {
@@ -53,6 +55,27 @@ fn is_phone() -> bool {
         .is_some_and(|width| width < PHONE_WIDTH)
 }
 
+/// Runs `update`, which redraws elements, and focuses the same one afterwards.
+///
+/// Without this, someone using a keyboard would start again at the top of the
+/// page after each refresh.
+fn keep_focus(update: impl FnOnce()) {
+    let id = document().active_element().map(|element| element.id());
+    update();
+    let Some(id) = id.filter(|id| !id.is_empty()) else {
+        return;
+    };
+    request_animation_frame(move || {
+        if let Some(element) = document().get_element_by_id(&id) {
+            let options = FocusOptions::new();
+            options.set_prevent_scroll(true);
+            // SVG elements have the same method.
+            let element: HtmlElement = element.unchecked_into();
+            _ = element.focus_with_options(&options);
+        }
+    });
+}
+
 #[component]
 fn App() -> impl IntoView {
     let pulse = RwSignal::new(None::<GraphResponse>);
@@ -68,7 +91,7 @@ fn App() -> impl IntoView {
                 Ok(data) => {
                     error.set(data.warning.clone());
                     if pulse.get_untracked().as_ref() != Some(&data) {
-                        pulse.set(Some(data));
+                        keep_focus(|| pulse.set(Some(data)));
                     }
                 }
                 // Data already on screen stays there, with the error above it.
@@ -90,6 +113,10 @@ fn App() -> impl IntoView {
         if phone.get_untracked() != now {
             phone.set(now);
         }
+    });
+
+    let shows_graph = Memo::new(move |_| {
+        view.get() == View::Graph && pulse.with(|p| p.as_ref().is_some_and(|p| !p.nodes.is_empty()))
     });
 
     let tab = move |target: View, label: &'static str| {
@@ -166,6 +193,7 @@ fn App() -> impl IntoView {
                     }
                 }
             }}
+            {move || shows_graph.get().then(|| view! { <Legend /> })}
         </main>
     }
 }

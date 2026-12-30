@@ -44,7 +44,7 @@ pub fn TopicCard(topic: Topic) -> impl IntoView {
                     .map(|post| {
                         view! {
                             <li>
-                                <a href=post.url target="_blank" rel="noopener">
+                                <a id=format!("post-{}-{}", topic.slug, post.id) href=post.url target="_blank" rel="noopener">
                                     <span>{post.title}</span>
                                     <small>
                                         {format!(

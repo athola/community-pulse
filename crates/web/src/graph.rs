@@ -14,6 +14,8 @@ const WIDE_SIZE: (f64, f64) = (960.0, 540.0);
 const MARGIN: f64 = 48.0;
 /// Nodes accept taps this far from their centre, for a 44 px target on phones.
 const TAP_RADIUS: f64 = 23.0;
+/// Half the width of a wide letter at the size in `style.css`.
+const HALF_LETTER: f64 = 3.7;
 const HIGH_CENTRALITY: f64 = 0.5;
 
 const POPULAR: f64 = 1.3;
@@ -68,6 +70,8 @@ pub fn TopicGraph(
             .map(|(topic, (x, y))| {
                 let radius = 10.0 + 14.0 * topic.pulse_score;
                 let label = topic.label.clone();
+                let label_x = label_shift(x, &label, size.0);
+                let id = format!("topic-{}", topic.slug);
                 let slug = StoredValue::new(topic.slug);
                 let is_selected =
                     move || slug.with_value(|slug| selected.get().as_ref() == Some(slug));
@@ -77,6 +81,7 @@ pub fn TopicGraph(
                 };
                 view! {
                     <g
+                        id=id
                         class=format!("node {}", heat(topic.pulse_score))
                         transform=format!("translate({x:.1} {y:.1})")
                         role="button"
@@ -95,7 +100,7 @@ pub fn TopicGraph(
                         {(topic.centrality > HIGH_CENTRALITY)
                             .then(|| view! { <circle class="ring" r=radius + 5.0 /> })}
                         <path d=shape(topic.velocity, radius) />
-                        <text y=radius + 18.0>{topic.label}</text>
+                        <text x=label_x y=radius + 18.0>{topic.label}</text>
                     </g>
                 }
             })
@@ -127,13 +132,19 @@ pub fn TopicGraph(
                         .into_any()
                 }
             }}
-            <Legend />
         </section>
     }
 }
 
+/// How far to move a label centred on `x` so that it stays within `width`.
+fn label_shift(x: f64, label: &str, width: f64) -> f64 {
+    let half = (label.chars().count() as f64 * HALF_LETTER).min(width / 2.0);
+    x.clamp(half, width - half) - x
+}
+
+/// Kept apart from the graph, so that a refresh does not close it.
 #[component]
-fn Legend() -> impl IntoView {
+pub fn Legend() -> impl IntoView {
     let symbol = |class: &'static str, velocity: f64, text: &'static str| {
         view! {
             <li>
@@ -201,6 +212,18 @@ mod tests {
     fn heat_follows_score_bands() {
         let bands = [0.0, 0.3, 0.5, 0.75].map(heat);
         assert_eq!(bands, ["low", "medium", "high", "hot"]);
+    }
+
+    #[test]
+    fn long_labels_move_away_from_the_edges() {
+        let label = "Cloud / Infrastructure";
+        let shift = |x| label_shift(x, label, 360.0);
+        assert_eq!(shift(180.0), 0.0);
+        assert!((shift(48.0) - 33.4).abs() < 0.1);
+        assert!((shift(312.0) + 33.4).abs() < 0.1);
+        assert_eq!(label_shift(48.0, "Rust", 360.0), 0.0);
+        // A label wider than the drawing is centred.
+        assert_eq!(label_shift(10.0, label, 40.0), 10.0);
     }
 
     #[test]

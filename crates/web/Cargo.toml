@@ -13,6 +13,7 @@ community-pulse.workspace = true
 console_error_panic_hook = "0.1"
 gloo-net = { version = "0.6", default-features = false, features = ["http", "json"] }
 leptos = { version = "0.8", features = ["csr"] }
+web-sys = { version = "0.3", features = ["FocusOptions", "HtmlElement"] }
 
 [lints]
 workspace = true
