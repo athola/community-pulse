@@ -32,6 +32,14 @@ jobs:
       - uses: ./.github/actions/install-trunk
       - run: make web
 
+  # Render builds this image once CI has passed.
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: make docker-check
+
   audit:
     name: Known vulnerabilities
     runs-on: ubuntu-latest
@@ -45,7 +53,7 @@ jobs:
   tag:
     name: Tag new version
     if: github.event_name == 'push'
-    needs: [lint, test, web]
+    needs: [lint, test, web, docker]
     runs-on: ubuntu-latest
     permissions:
       contents: write

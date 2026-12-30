@@ -168,7 +168,7 @@ docker run --rm -p 8000:8000 -v "$PWD/topics.json:/topics.json:ro" \
 ```bash
 make demo                # rank recent Hacker News stories with the library
 make check               # lint and test
-make ci                  # all that CI runs (also needs Trunk and cargo-audit)
+make ci                  # all that CI runs (also needs Trunk, cargo-audit and Docker)
 make smoke               # check the server against the real Hacker News
 make dev-api             # terminal 1
 make dev-web             # terminal 2: live reload at http://localhost:8080

@@ -5,7 +5,7 @@ PORT ?= 8000
 SMOKE_PORT ?= 18000
 RECENT_STORIES := https://hn.algolia.com/api/v1/search_by_date?tags=story&numericFilters=points%3E20&hitsPerPage=100
 
-.PHONY: help build web test lint format check audit ci demo smoke run dev-api dev-web docker-build docker-run hooks clean
+.PHONY: help build web test lint format check audit ci demo smoke run dev-api dev-web docker-build docker-check docker-run hooks clean
 .DELETE_ON_ERROR:
 
 help: ## List targets
@@ -32,7 +32,7 @@ check: lint test ## Run lint and tests
 audit: ## Check dependencies for known vulnerabilities (needs cargo-audit)
 	cargo audit
 
-ci: check web audit ## Run everything CI does
+ci: check web audit docker-check ## Run everything CI does
 
 demo: ## Rank the topics of recent Hacker News stories with the library
 	curl -fsS --retry 5 --retry-all-errors '$(RECENT_STORIES)' \
@@ -62,6 +62,14 @@ dev-web: ## Serve the web demo with live reload at http://localhost:8080
 
 docker-build: ## Build the production image
 	docker build -t community-pulse .
+
+docker-check: docker-build ## Check that the production image starts and serves the demo
+	@id=$$(docker run --rm -d -p 127.0.0.1:$(SMOKE_PORT):8000 community-pulse); \
+	trap 'docker stop $$id > /dev/null' EXIT; \
+	for path in /health /; do \
+		curl -fsS --retry 5 --retry-all-errors -o /dev/null -w "%{http_code} $$path\n" \
+			"http://127.0.0.1:$(SMOKE_PORT)$$path" || { docker logs $$id; exit 1; }; \
+	done
 
 docker-run: docker-build ## Run the production image
 	docker run --rm -p $(PORT):8000 community-pulse
