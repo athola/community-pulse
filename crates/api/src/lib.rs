@@ -13,7 +13,7 @@ pub struct PulseResponse {
     pub captured_at: Timestamp,
     /// Time of the earlier counts behind `trend`, if there are any.
     pub trend_since: Option<Timestamp>,
-    /// Set when the data is older than it should be.
+    /// Set if the last fetch failed or missed many stories.
     pub warning: Option<String>,
 }
 
@@ -28,7 +28,7 @@ pub struct GraphResponse {
     pub captured_at: Timestamp,
     /// Time of the earlier counts behind `trend`, if there are any.
     pub trend_since: Option<Timestamp>,
-    /// Set when the data is older than it should be.
+    /// Set if the last fetch failed or missed many stories.
     pub warning: Option<String>,
 }
 
@@ -38,6 +38,6 @@ pub struct CompareResponse {
     #[serde(flatten)]
     pub comparison: RankComparison,
     pub captured_at: Timestamp,
-    /// Set when the data is older than it should be.
+    /// Set if the last fetch failed or missed many stories.
     pub warning: Option<String>,
 }

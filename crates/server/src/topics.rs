@@ -1,5 +1,6 @@
 //! Reads the topics to look for from a file.
 
+use std::collections::HashSet;
 use std::error::Error;
 use std::path::Path;
 
@@ -30,34 +31,20 @@ pub fn read_topics(path: &Path) -> Result<Topics, Box<dyn Error + Send + Sync>> 
 
 fn parse(json: &[u8]) -> Result<Topics, Box<dyn Error + Send + Sync>> {
     let file: File = serde_json::from_slice(json)?;
+    if file.topics.is_empty() && !file.built_in {
+        return Err("there are no topics to look for".into());
+    }
+    let mut slugs = HashSet::new();
     let mut topics = if file.built_in {
         Topics::default()
     } else {
         Topics::empty()
     };
     for topic in file.topics {
-        if topic.slug.trim().is_empty() || topic.label.trim().is_empty() {
-            return Err("a topic needs a slug and a label".into());
-        }
-        if topic.keywords.is_empty() && topic.ambiguous.is_empty() {
-            return Err(format!("topic {:?} has no words to look for", topic.slug).into());
-        }
-        // The library compares these with single words, so others never match.
-        let word = |w: &str| !w.is_empty() && w.chars().all(|c| c.is_alphanumeric() || c == '\'');
-        let wrong = topic.ambiguous.iter().find_map(|sense| {
-            [
-                &sense.topic_before,
-                &sense.other_before,
-                &sense.other_after,
-                &sense.topic_after,
-            ]
-            .into_iter()
-            .flatten()
-            .chain([&sense.word])
-            .find(|w| !word(w.trim()))
-        });
-        if let Some(wrong) = wrong {
-            return Err(format!("topic {:?}: {wrong:?} is not a single word", topic.slug).into());
+        topic.validate()?;
+        // The library would replace the first one without a word.
+        if !slugs.insert(topic.slug.clone()) {
+            return Err(format!("topic {:?} appears twice", topic.slug).into());
         }
         topics = topics.with_topic(topic);
     }
@@ -81,8 +68,12 @@ mod tests {
     #[test]
     fn the_example_in_the_docs_works() {
         let docs = include_str!("../../../docs/server.md");
-        let example = docs.split("```json\n").nth(1).unwrap();
-        let topics = parse(example.split("```").next().unwrap().as_bytes()).unwrap();
+        let blocks = docs.split("```json\n").skip(1);
+        let mut blocks = blocks.map(|block| block.split("```").next().unwrap());
+        let example = blocks
+            .find(|block| block.contains("\"topics\": ["))
+            .unwrap();
+        let topics = parse(example.as_bytes()).unwrap();
         assert_eq!(found(&topics, "Rust and Zig"), ["rust", "zig"]);
         assert_eq!(found(&topics, "An app in Swift"), ["swift"]);
         assert!(found(&topics, "Taylor Swift on tour").is_empty());
@@ -102,18 +93,36 @@ mod tests {
                 r#"{"topics": [{"slug": "", "label": "X", "keywords": ["x"]}]}"#,
                 "slug",
             ),
+            (
+                r#"{"topics": [{"slug": "x", "label": " ", "keywords": ["x"]}]}"#,
+                "no label",
+            ),
             (r#"{"topics": [{"slug": "x", "label": "X"}]}"#, "no words"),
             (
                 r#"{"topics": [{"slug": "x", "label": "X", "keyword": ["x"]}]}"#,
                 "keyword",
             ),
+            (r#"{"topics": [], "builtin": false}"#, "builtin"),
+            (r#"{"topics": [], "built_in": false}"#, "no topics"),
             (
                 r#"{"topics": [{"slug": "x", "label": "X", "ambiguous": [{"word": "a b"}]}]}"#,
                 "single word",
             ),
+            (
+                r#"{"topics": [{"slug": "x", "label": "X", "ambiguous": [{"word": "a", "other_after": ["b c"]}]}]}"#,
+                "\"b c\"",
+            ),
+            (
+                r#"{"topics": [{"slug": "x", "label": "X", "ambiguous": [{"word": "a", "after": ["b"]}]}]}"#,
+                "after",
+            ),
+            (
+                r#"{"topics": [{"slug": "x", "label": "X", "keywords": ["x"]}, {"slug": "x", "label": "Y", "keywords": ["y"]}]}"#,
+                "twice",
+            ),
         ] {
             let error = parse(json.as_bytes()).unwrap_err().to_string();
-            assert!(error.contains(message), "{error}");
+            assert!(error.contains(message), "{json}: {error}");
         }
         let missing = read_topics(Path::new("/nonexistent.json")).unwrap_err();
         assert!(missing.to_string().contains("/nonexistent.json"));

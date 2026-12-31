@@ -5,27 +5,30 @@ use std::path::Path;
 use std::sync::Arc;
 
 use axum::extract::connect_info::IntoMakeServiceWithConnectInfo;
-use axum::extract::{Query, State};
+use axum::extract::{FromRequestParts, Query, State};
 use axum::http::header::CACHE_CONTROL;
+use axum::http::request::Parts;
 use axum::http::{HeaderValue, StatusCode};
 use axum::middleware::from_fn_with_state;
-use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use community_pulse::compare_rankings;
 use community_pulse_api::{CompareResponse, GraphResponse, PulseResponse};
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tower_http::compression::CompressionLayer;
 use tower_http::services::ServeDir;
 use tower_http::set_header::SetResponseHeader;
-use tower_http::trace::TraceLayer;
+use tower_http::trace::{DefaultMakeSpan, TraceLayer};
+use tracing::Level;
 
+use crate::hn::Failure;
 use crate::limit::{self, RateLimit};
+use crate::problem::Problem;
 use crate::service::{Latest, PulseService, Unavailable};
 
 const MAX_TOPICS: usize = 100;
-const STALE_WARNING: &str = "Hacker News could not be reached. Showing the last data received.";
 
 /// Builds the app: the API, plus the web demo from `web_dir` at the root.
 ///
@@ -51,23 +54,79 @@ pub fn router(
         .with_state(service)
         .fallback_service(files)
         .layer(CompressionLayer::new())
-        .layer(TraceLayer::new_for_http())
+        // The level puts the method and path in the log of a failed request.
+        .layer(TraceLayer::new_for_http().make_span_with(DefaultMakeSpan::new().level(Level::INFO)))
         .into_make_service_with_connect_info()
 }
 
-impl IntoResponse for Unavailable {
-    fn into_response(self) -> Response {
-        let body = json!({ "detail": "Hacker News is unavailable. Try again shortly." });
-        (StatusCode::SERVICE_UNAVAILABLE, Json(body)).into_response()
+/// What went wrong, for visitors.
+fn explain(failure: Failure) -> &'static str {
+    match failure {
+        Failure::Unreachable => "Hacker News could not be reached.",
+        Failure::Limited { .. } => "Hacker News is refusing requests because there were too many.",
+        Failure::Unexpected => "Hacker News sent an unexpected reply.",
+        Failure::Internal => "This server could not analyse the posts.",
+    }
+}
+
+impl From<Unavailable> for Problem {
+    fn from(error: Unavailable) -> Self {
+        Self {
+            status: match error.failure {
+                Failure::Internal => StatusCode::INTERNAL_SERVER_ERROR,
+                _ => StatusCode::SERVICE_UNAVAILABLE,
+            },
+            detail: format!("{} Try again later.", explain(error.failure)),
+            retry_after: Some(error.retry_after),
+        }
     }
 }
 
 fn warning(latest: &Latest) -> Option<String> {
-    latest.stale.then(|| STALE_WARNING.into())
+    match latest.failure {
+        Some(failure) => Some(format!(
+            "{} Showing the last data received.",
+            explain(failure)
+        )),
+        None if !latest.reading.complete => {
+            Some("Many Hacker News stories are missing from this result.".into())
+        }
+        None => None,
+    }
 }
 
-async fn health() -> Json<Value> {
-    Json(json!({ "status": "healthy" }))
+fn bad_request(detail: String) -> Problem {
+    Problem {
+        status: StatusCode::BAD_REQUEST,
+        detail,
+        retry_after: None,
+    }
+}
+
+/// Query parameters. Unlike with [`Query`], errors are JSON as all others are.
+struct Params<T>(T);
+
+impl<S: Sync, T: DeserializeOwned> FromRequestParts<S> for Params<T> {
+    type Rejection = Problem;
+
+    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Problem> {
+        Query::try_from_uri(&parts.uri)
+            .map(|Query(params)| Self(params))
+            .map_err(|error| bad_request(error.body_text()))
+    }
+}
+
+/// Fails if the data is no longer renewed, so that the host restarts the server.
+async fn health(State(service): State<PulseService>) -> Result<Json<Value>, Problem> {
+    if service.is_running() {
+        Ok(Json(json!({ "status": "healthy" })))
+    } else {
+        Err(Problem {
+            status: StatusCode::SERVICE_UNAVAILABLE,
+            detail: "The data is no longer updated. Restart the server.".into(),
+            retry_after: None,
+        })
+    }
 }
 
 #[derive(Deserialize)]
@@ -90,8 +149,11 @@ impl Default for CurrentParams {
 
 async fn current(
     State(service): State<PulseService>,
-    Query(params): Query<CurrentParams>,
-) -> Result<Json<PulseResponse>, Unavailable> {
+    Params(params): Params<CurrentParams>,
+) -> Result<Json<PulseResponse>, Problem> {
+    if !(0.0..=1.0).contains(&params.min_score) {
+        return Err(bad_request("min_score must be from 0 to 1".into()));
+    }
     let latest = service.latest().await?;
     // Topics are sorted by score, so the matches are a prefix.
     let topics = &latest.reading.pulse.topics;
@@ -124,8 +186,8 @@ impl Default for GraphParams {
 
 async fn graph(
     State(service): State<PulseService>,
-    Query(params): Query<GraphParams>,
-) -> Result<Json<GraphResponse>, Unavailable> {
+    Params(params): Params<GraphParams>,
+) -> Result<Json<GraphResponse>, Problem> {
     let latest = service.latest().await?;
     let pulse = &latest.reading.pulse;
     Ok(Json(GraphResponse {
@@ -143,9 +205,7 @@ async fn graph(
     }))
 }
 
-async fn compare(
-    State(service): State<PulseService>,
-) -> Result<Json<CompareResponse>, Unavailable> {
+async fn compare(State(service): State<PulseService>) -> Result<Json<CompareResponse>, Problem> {
     let latest = service.latest().await?;
     Ok(Json(CompareResponse {
         comparison: compare_rankings(&latest.reading.pulse.topics),

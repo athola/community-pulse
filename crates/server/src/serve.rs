@@ -12,7 +12,7 @@ use hyper::server::conn::http1;
 use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::server::graceful::GracefulShutdown;
 use hyper_util::service::TowerToHyperService;
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
 use tower_service::Service;
 
 /// Pause after a failed accept, which usually means too many open files.
@@ -26,6 +26,9 @@ pub struct Timeouts {
     /// Keep this above the proxy's own idle limit, 75 seconds on Render. The
     /// proxy could otherwise pick a connection that is just being closed.
     pub request: Duration,
+    /// For a client to accept more of a reply. Slow clients are fine as long as
+    /// they read. Only has an effect on Linux.
+    pub send: Duration,
     /// For open requests to finish during a shutdown.
     pub shutdown: Duration,
 }
@@ -34,9 +37,21 @@ impl Default for Timeouts {
     fn default() -> Self {
         Self {
             request: Duration::from_secs(120),
+            send: Duration::from_secs(60),
             shutdown: Duration::from_secs(5),
         }
     }
+}
+
+fn configure(stream: &TcpStream, send_timeout: Duration) -> std::io::Result<()> {
+    // Replies on a connection that is kept open would otherwise wait about 40 ms
+    // for the client to confirm the one before.
+    stream.set_nodelay(true)?;
+    #[cfg(target_os = "linux")]
+    socket2::SockRef::from(stream).set_tcp_user_timeout(Some(send_timeout))?;
+    #[cfg(not(target_os = "linux"))]
+    let _ = send_timeout;
+    Ok(())
 }
 
 /// Serves `app` until `stop` completes, then lets open requests finish.
@@ -63,6 +78,9 @@ pub async fn serve(
             },
             () = &mut stop => break,
         };
+        if let Err(error) = configure(&stream, timeouts.send) {
+            tracing::debug!(%error, %peer, "could not set socket options");
+        }
         let Ok(service) = app.call(peer).await;
         let connection =
             http.serve_connection(TokioIo::new(stream), TowerToHyperService::new(service));

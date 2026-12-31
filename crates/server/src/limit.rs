@@ -7,18 +7,19 @@
 use std::collections::HashMap;
 use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::num::NonZeroU32;
-use std::sync::{Arc, Mutex, Once, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use axum::Json;
 use axum::extract::{ConnectInfo, Request, State};
-use axum::http::header::RETRY_AFTER;
 use axum::http::{HeaderMap, HeaderName, StatusCode};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use serde_json::json;
+
+use crate::problem::Problem;
 
 const WINDOW: Duration = Duration::from_secs(60);
+/// Time between two messages of one kind, so that a client cannot fill the log.
+const LOG_EVERY: Duration = Duration::from_secs(10 * 60);
 
 pub struct RateLimit {
     /// Time in which a client regains one request.
@@ -27,6 +28,23 @@ pub struct RateLimit {
     tolerance: Duration,
     ip_header: Option<HeaderName>,
     clients: Mutex<Clients>,
+    bad_header: Occasionally,
+    refused: Occasionally,
+}
+
+/// Is due at first, and then again once [`LOG_EVERY`] has passed.
+#[derive(Default)]
+struct Occasionally(Mutex<Option<Instant>>);
+
+impl Occasionally {
+    fn is_due(&self, now: Instant) -> bool {
+        let mut last = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let due = last.is_none_or(|last| now.duration_since(last) >= LOG_EVERY);
+        if due {
+            *last = Some(now);
+        }
+        due
+    }
 }
 
 struct Clients {
@@ -41,7 +59,9 @@ impl RateLimit {
     /// both allow one request a minute.
     ///
     /// `ip_header` names the header in which a reverse proxy puts the client's
-    /// address. Only set it if the proxy overwrites the header, because clients
+    /// address, and nothing else: a list of addresses or one with a port is not
+    /// read. Clients without a readable address share the limit of the proxy.
+    /// Only set it if the proxy overwrites the header, because clients
     /// could otherwise forge it. Without it, the connection's address is used.
     pub fn new(per_minute: NonZeroU32, ip_header: Option<HeaderName>) -> Self {
         let burst = per_minute.get().div_ceil(2);
@@ -57,21 +77,27 @@ impl RateLimit {
                 full_at: HashMap::new(),
                 swept_at: Instant::now(),
             }),
+            bad_header: Occasionally::default(),
+            refused: Occasionally::default(),
         }
     }
 
-    fn client(&self, headers: &HeaderMap, peer: IpAddr) -> IpAddr {
-        static WARN_ONCE: Once = Once::new();
+    fn client(&self, headers: &HeaderMap, peer: IpAddr, now: Instant) -> IpAddr {
         let Some(name) = &self.ip_header else {
             return network(peer);
         };
-        let forwarded = headers
-            .get(name)
-            .and_then(|value| value.to_str().ok()?.trim().parse().ok());
-        if forwarded.is_none() {
-            WARN_ONCE.call_once(|| {
-                tracing::warn!(header = %name, "no client address in header, so clients share a limit");
+        let value = headers.get(name);
+        let forwarded = value.and_then(|value| value.to_str().ok()?.trim().parse().ok());
+        if forwarded.is_none() && self.bad_header.is_due(now) {
+            let value = value.map(|value| {
+                let text = String::from_utf8_lossy(value.as_bytes());
+                text.chars().take(100).collect::<String>()
             });
+            tracing::warn!(
+                header = %name,
+                ?value,
+                "no client address in the header, so these clients share a limit"
+            );
         }
         network(forwarded.unwrap_or(peer))
     }
@@ -108,15 +134,21 @@ pub async fn enforce(
     request: Request,
     next: Next,
 ) -> Response {
-    let client = limit.client(request.headers(), peer.ip());
-    match limit.check(client, Instant::now()) {
+    let now = Instant::now();
+    let client = limit.client(request.headers(), peer.ip(), now);
+    match limit.check(client, now) {
         Ok(()) => next.run(request).await,
-        Err(wait) => (
-            StatusCode::TOO_MANY_REQUESTS,
-            [(RETRY_AFTER, wait.as_secs_f64().ceil().to_string())],
-            Json(json!({ "detail": "Too many requests. Try again shortly." })),
-        )
-            .into_response(),
+        Err(wait) => {
+            if limit.refused.is_due(now) {
+                tracing::warn!(%client, "refused a request over the rate limit");
+            }
+            Problem {
+                status: StatusCode::TOO_MANY_REQUESTS,
+                detail: "Too many requests. Try again shortly.".into(),
+                retry_after: Some(wait),
+            }
+            .into_response()
+        }
     }
 }
 
@@ -195,10 +227,56 @@ mod tests {
         let limit = |header: Option<&'static str>| {
             RateLimit::new(NonZeroU32::MIN, header.map(HeaderName::from_static))
         };
-        assert_eq!(limit(None).client(&headers, peer), peer);
+        assert_eq!(limit(None).client(&headers, peer, Instant::now()), peer);
         let configured = limit(Some("cf-connecting-ip"));
-        assert_eq!(configured.client(&headers, peer), ip("192.0.2.2"));
+        assert_eq!(
+            configured.client(&headers, peer, Instant::now()),
+            ip("192.0.2.2")
+        );
         headers.insert("cf-connecting-ip", "nonsense".parse().unwrap());
-        assert_eq!(configured.client(&headers, peer), peer);
+        assert_eq!(configured.client(&headers, peer, Instant::now()), peer);
+    }
+
+    #[test]
+    fn half_of_the_limit_may_come_at_once() {
+        for (per_minute, burst) in [(1, 1), (2, 1), (3, 2), (7, 4), (120, 60)] {
+            let limit = RateLimit::new(NonZeroU32::new(per_minute).unwrap(), None);
+            let now = Instant::now();
+            let allowed = (0..200).filter(|_| limit.check(ip("192.0.2.1"), now).is_ok());
+            assert_eq!(allowed.count(), burst, "{per_minute}");
+        }
+    }
+
+    /// `docs/server.md` tells operators to look for this message.
+    #[test]
+    fn logs_an_unreadable_header_with_its_value_from_time_to_time() {
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let writer = log.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_writer(move || Writer(writer.clone()))
+            .finish();
+        let _guard = tracing::subscriber::set_default(subscriber);
+        let limit = RateLimit::new(NonZeroU32::MIN, Some(HeaderName::from_static("x-ip")));
+        let mut headers = HeaderMap::new();
+        headers.insert("x-ip", "192.0.2.1, 10.0.0.1".parse().unwrap());
+        let start = Instant::now();
+        for seconds in [0, 1, 599, 600, 601] {
+            let now = start + Duration::from_secs(seconds);
+            limit.client(&headers, ip("10.0.0.1"), now);
+        }
+        let log = String::from_utf8(log.lock().unwrap().clone()).unwrap();
+        assert_eq!(log.matches("no client address in the header").count(), 2);
+        assert!(log.contains("192.0.2.1, 10.0.0.1"), "{log}");
+    }
+
+    struct Writer(Arc<Mutex<Vec<u8>>>);
+
+    impl std::io::Write for Writer {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().write(bytes)
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
     }
 }

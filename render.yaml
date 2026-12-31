@@ -8,6 +8,6 @@ services:
     autoDeployTrigger: checksPass
     branch: master
     envVars:
-      # Render is behind Cloudflare, which overwrites this header.
+      # See "Deploy" in docs/server.md.
       - key: CLIENT_IP_HEADER
         value: CF-Connecting-IP

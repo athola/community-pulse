@@ -43,7 +43,8 @@ The project is now a Rust library with a Rust server and a Leptos demo.
   `earlier_mentions` tells it from a topic that doubled.
 - Trends compare with counts that are about a day old, and are empty until there
   is an hour of history. They compared with the newest of 24 hourly snapshots.
-- Render deploys only after CI has passed.
+- Render runs one Docker service in place of two, and deploys only after CI has
+  passed. Its settings are `PORT`, `WEB_DIR` and `BASELINE_PATH`.
 - Topics are identified by `slug`. `id` is gone, and edges refer to slugs.
 - Edges have `shared_posts` only; `weight` was the same number.
 - All edges above `min_edge_weight` are returned, strongest first. Only the first
@@ -58,6 +59,11 @@ The project is now a Rust library with a Rust server and a Leptos demo.
 - The words beside "Go", "Rust", "Cargo", "React" and "Angular" decide whether
   they mean the technology, so "Pokémon Go" and "cargo ship" are ignored. The
   same goes for "security", "founder" and "funding".
+- Invalid parameters give `400` with `{"detail": "..."}`. They gave `422`. A `limit`
+  above 100 is lowered to 100. It was refused.
+- The body of a `429` is `{"detail": "..."}`. It had `error`, `message` and
+  `retry_after`, which is now a header.
+- `/health` gives `503` if the data is no longer renewed.
 - The rate limit is 120 requests per client in any minute on `/pulse` endpoints,
   set with `RATE_LIMIT`. Behind a proxy, set `CLIENT_IP_HEADER`.
 
@@ -73,14 +79,19 @@ The project is now a Rust library with a Rust server and a Leptos demo.
 
 ### Removed
 - `/pulse/live`, which duplicated `/pulse/current`, and `num_stories`.
-- `snapshot_id` and `data_source` from responses.
+- `snapshot_id` and `data_source` from responses, `clusters` from `/pulse/current`,
+  and `explanation` and `direction` from the comparison.
+- `/docs`, `/redoc` and `/openapi.json`.
+- The Supabase deployment, with its workflows, migrations and secrets.
+- Snapshots in `~/.community_pulse` are no longer read.
 - PostgreSQL and its seed scripts. No API code used them.
 - CORS settings. The server hosts the demo itself.
 - `PULSE_*` threshold variables. They are constants in the library.
 
 ### Security
-- Connections that send no request are closed after two minutes, and replies from
-  Hacker News are limited to 16 MiB.
+- Connections that send no request are closed after two minutes, and on Linux those
+  that stop reading a reply after one. Replies from Hacker News are limited to
+  16 MiB.
 
 ## [0.1.7] - 2025-12-24
 

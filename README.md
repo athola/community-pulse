@@ -50,8 +50,8 @@ for topic in &pulse.topics {
 }
 ```
 
-`Baseline` holds earlier mention counts by topic. Pass one to get
-`trend`, the change since then.
+`Baseline` holds earlier mention counts by slug. Pass the `baseline` of an earlier
+`Pulse` to get `trend`, the ratio of new mentions to old ones.
 
 `compute` looks for ten topics: AI, Rust, Python, JavaScript, Go, databases,
 cloud, security, startups and open source. Use `Topics` to add your own, or start
@@ -97,6 +97,7 @@ The score combines five signals, so the most mentioned topic is not always first
 | [`crates/api`](crates/api) | Reply types shared by the server and the demo. |
 | [`crates/server`](crates/server) | Axum server: fetches Hacker News, serves the API and the demo. |
 | [`crates/web`](crates/web) | Leptos demo for desktop and phones. |
+| [`crates/paste`](crates/paste) | Replaces an unmaintained dependency of Leptos. |
 
 ## Documentation
 
