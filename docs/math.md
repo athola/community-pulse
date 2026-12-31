@@ -1,153 +1,132 @@
-# Mathematical Foundations
+# Scoring
 
-This document describes the mathematical algorithms and formulas used in Community Pulse for trend detection and pulse score computation.
+How [`crates/core`](../crates/core/src) turns posts into a ranking.
 
-## Pulse Score Formula
-
-The pulse score combines five normalized metrics to detect emerging collective attention.
-
-### Formula Evolution: 4-Signal to 5-Signal Design
-
-The initial design used 4 signals (30% velocity, 30% eigenvector, 25% betweenness, 15% sentiment). The current implementation evolved to 5 signals:
-
-**Rationale for Evolution:**
-
-1. **Added PageRank (15%)** - Complements eigenvector centrality with flow-based authority. Eigenvector measures importance via connections to important nodes; PageRank measures influence via information flow patterns.
-
-2. **Replaced sentiment with author diversity (15%)** - More objective (count-based vs. subjective), easier to compute (no NLP model), and a better proxy for convergence (diverse voices = genuine emergence).
-
-3. **Rebalanced weights** - Velocity and eigenvector remain primary (25% each), betweenness reduced to 20% to accommodate new signals.
-
-See [velocity.py](../src/community_pulse/analysis/velocity.py) for implementation details.
-
-### Current Formula
+## Pulse score
 
 ```
-score = 0.25 * velocity
-      + 0.25 * eigenvector_centrality
-      + 0.20 * betweenness_centrality
+score = 0.25 * min(mention_ratio / 3, 1)
+      + 0.25 * eigenvector
+      + 0.20 * betweenness
       + 0.15 * pagerank
-      + 0.15 * author_diversity
+      + 0.15 * author_share
 ```
 
-**Weight rationale:**
-- **Velocity (25%)** - Momentum: topics gaining conversation rate
-- **Eigenvector centrality (25%)** - Convergence: connection to other important topics
-- **Betweenness centrality (20%)** - Bridge topics connecting different clusters
-- **PageRank (15%)** - Network importance in directed topic flow
-- **Author diversity (15%)** - Multiple independent voices (prevents single-author spikes)
+Each term is clamped to [0, 1], so the score is too. It is rounded to 4
+decimals. Topics with equal scores keep the order in which they first appear.
 
-All components are normalized to [0, 1] before combination; the final score falls within [0, 1].
-
----
-
-## Velocity Calculation
-
-Velocity measures how fast a topic's mention rate is accelerating compared to its historical baseline.
+## Mention ratio and trend
 
 ```
-velocity = current_mentions / baseline_mentions
+mention_ratio = topic_mentions / (all_mentions / topics)
 ```
 
-**Interpretation:**
-- `velocity = 1.0` - Stable (no change from baseline)
-- `velocity > 1.0` - Trending up
-- `velocity < 1.0` - Declining
-- `velocity = 2.0` - Emerging topic (no baseline data)
+This compares a topic with the average topic in the same batch. `topics` is the
+number of topics found in it, not of all that are looked for. At 2, a topic has
+twice as many mentions as the average. It is not growth over time. Posts that name
+no topic do not count, and a post that names two counts for both. The cap at 3
+stops one dominant topic from filling the score on volume alone.
 
-**Normalization:**
+`trend` is growth over time: current mentions divided by the
+baseline's. It is reported but does not affect the score. A topic with 0 mentions
+in the baseline gets 2. One that is missing from it gets no value, because
+nothing is known about it.
+
+While it is in use, the server saves its counts every 30 minutes. It compares with
+the latest that are at least a day old, or the oldest it has until then. With less
+than an hour of history it reports no trend. Counts over two days old are dropped.
+`trend_since` gives the time of the counts used.
+
+A day is long enough for counts to move. In 22 real snapshots from December 2025,
+they changed by 1.5 stories per topic from one day to the next. In an hour they
+hardly change, so a trend over minutes would nearly always read "no change".
+
+Rebuilding yesterday's front page from the search API would give trends right
+after a start, but it is not accurate enough. Tested on the same snapshots, for
+topics with at least 4 mentions it told rising, steady and falling apart 70% of
+the time. Comparing with each topic's usual count did so 75% of the time. This
+was a one-off test, and its code is not in the repository.
+
+## Topic graph
+
+Topics are nodes. Two topics are linked if at least one post mentions both.
+Centrality ignores how many posts they share; that count is reported on the edge.
+Topics with no links score 0 on all three measures, and `n` below is the number of
+topics that have links.
+
+### Eigenvector centrality
+
+A topic scores highly when its neighbours do. Power iteration runs on `A + I`
+from a vector of ones until the total change is below `n * 1e-6`, with the result
+scaled to an L2 norm of 1. Plain `A` would never settle on many bipartite graphs,
+such as a star. If 1000 iterations are not enough, the last estimate is used.
+
+In a graph of several separate groups, only the group with the largest
+eigenvalue keeps a score well above 0. Groups that tie share the score. The closer
+the two largest eigenvalues are, the more iterations this takes: a few hundred if
+they are almost equal.
+
+### Betweenness centrality
+
 ```
-norm_velocity = min(velocity / 3.0, 1.0)
+betweenness(v) = sum over s, t of (paths(s, t) through v / paths(s, t)) / ((n - 1)(n - 2) / 2)
 ```
 
-This caps velocity contribution at 3x growth, preventing extreme spikes from dominating the score.
-
----
-
-## Graph Centrality Metrics
-
-Community Pulse builds a topic co-occurrence graph where:
-- **Nodes** = Topics
-- **Edges** = Topics mentioned together in the same post
-- **Edge weight** = Number of shared authors
-
-### Eigenvector Centrality
-
-Measures a topic's connection to other highly-connected topics.
-
-```
-Av = λv
-```
-
-Where A is the adjacency matrix and λ is the largest eigenvalue. Topics connected to many important topics score higher.
-
-**Normalization:** L2-normalized by rustworkx (||v||₂ = 1), capped at 1.0.
-
-### Betweenness Centrality
-
-Measures how often a topic lies on the shortest path between other topics.
-
-```
-C_B(v) = Σ(σ_st(v) / σ_st) / [(n-1)(n-2)/2]
-```
-
-Where σ_st is the number of shortest paths between s and t, and σ_st(v) is paths through v.
-
-Topics with high betweenness act as bridges between clusters.
-
-**Normalization:** Automatically normalized to [0, 1] by rustworkx.
+Paths are shortest paths, found with Brandes' algorithm. The result is 1 when
+every path between other topics passes through `v`.
 
 ### PageRank
 
-Measures topic importance based on directed graph flow (which topics lead to discussions of other topics).
-
 ```
-PR(u) = (1-α)/N + α * Σ(PR(v)/L(v))
+rank(u) = 0.15 / n + 0.85 * sum over neighbours v of rank(v) / degree(v)
 ```
 
-Where α = 0.85 (damping factor), N = number of nodes, L(v) = out-degree.
+Links count in both directions. Ranks sum to 1, so in a graph of 10 topics this
+term adds little to any single score.
 
-**Normalization:** Values sum to 1.0 across all nodes; individual values capped at 1.0.
-
----
-
-## Author Diversity
-
-Prevents single-author spikes from artificially inflating scores:
+## Author share
 
 ```
-norm_authors = min(unique_authors / max_authors, 1.0)
+author_share = topic_authors / all_authors
 ```
 
-A topic discussed by many different authors is more likely to represent genuine collective attention than one dominated by a single prolific poster.
+All else equal, a topic raised by many people outranks one pushed by a few.
+`all_authors` includes those of posts that name no topic, so such posts lower
+every score.
 
----
+## Clusters
 
-## Academic Foundations
+A cluster is a connected component of at least 3 topics.
 
-The algorithms are based on established research:
+## Finding topics
 
-- **Burst Detection**: Kleinberg's state transition model (KDD 2002)
-- **Spikiness Metric**: `S = max(R) / mean(R)` for burst intensity (Nature Scientific Reports, 2020)
-- **Co-word Networks**: Time-sliced co-occurrence for emergence prediction (Technological Forecasting, 2021)
-- **Graph-based Event Detection**: Louvain clustering on co-occurrence graphs (Information Sciences, 2023)
+Topics are matched by whole words. The built-in ones are in
+[`topics.rs`](../crates/core/src/topics.rs), and callers can add others with
+`Topics`.
 
----
+Some words have other meanings. Of the built-in ones, these are Go, Rust, Cargo,
+React, Angular, security, founder and funding. For these,
+[`sense.rs`](../crates/core/src/sense.rs) looks at the words on either side. The
+first rule that applies decides:
 
-## Implementation Notes
+1. A hyphenated word that is not the technology, as in "go**-to**".
+2. A word before it that signals the technology, as in "written **in** go".
+3. A listed word beside it, on the side it is listed for, that signals something else, as in "**Pokémon** Go" or "Go
+   **wrong**".
+4. A word or version after it that signals the technology, as in "cargo
+   **build**" or "go **1.30**".
+5. Otherwise a default: Go, React and Angular count if capitalized, Cargo does not
+   count, and the others do.
 
-### Input Constraints
+A neighbouring word is strong evidence of meaning ([Yarowsky
+1995](https://aclanthology.org/P95-1026)), but rules like these reduce errors
+without removing them. On the last 159 "go" titles in
+[`ambiguous_titles.json`](../crates/core/tests/fixtures/ambiguous_titles.json),
+which were not used to write the rules, 92% of matches were right (85% with
+capitalization alone) and 1 of 90 titles about the language was missed. Typical
+errors are title-case verbs, as in "Where Did the Money Go?", and the board game.
 
-All inputs to `compute_pulse_score` must be non-negative:
-- `velocity >= 0`
-- `eigenvector_centrality >= 0`
-- `betweenness_centrality >= 0`
-- `pagerank >= 0`
-- `unique_authors >= 0`
-- `max_authors > 0`
-
-### Numerical Stability
-
-- Division-by-zero is prevented by validating `max_authors > 0`
-- Final score is clamped to [0, 1] and rounded to 4 decimal places
-- All centrality metrics are capped at 1.0 before combination
+[`senses.rs`](../crates/core/tests/senses.rs) checks this on labelled titles, in
+part ones that the rules were not written for. There, every match for Cargo and
+Angular was right, 95% for React and 77% for Rust. The errors for Rust are the
+film and the video game. To improve a rule, add titles there first.

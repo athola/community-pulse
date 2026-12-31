@@ -1,0 +1,14 @@
+[package]
+name = "paste"
+description = "Stands in for the unmaintained paste crate, which Leptos uses"
+# Leptos asks for 1.x.
+version = "1.0.99"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+pastey = "0.2"
+
+[lints]
+workspace = true

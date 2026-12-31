@@ -1,164 +1,113 @@
-# Makefile for FastAPI backend + React Native frontend + PostgreSQL
-# Python environment is managed by uv; targets assume uv is installed locally.
 SHELL := /bin/bash
-.SHELLFLAGS := -e -u -o pipefail -c
+.SHELLFLAGS := -eu -o pipefail -c
 
-UV?=uv
-PY_SRC := src tests
-APP_MODULE := community_pulse.api.app:app
-MOBILE_DIR?=frontend
-NPM?=npm
-PRE_COMMIT_HOME?=$(CURDIR)/.cache/pre-commit
-VIRTUALENV_APP_DATA?=$(PRE_COMMIT_HOME)/virtualenv
+PORT ?= 8000
+SMOKE_PORT ?= 18000
+PLAYWRIGHT_VERSION := 1.66.1
+RECENT_STORIES := https://hn.algolia.com/api/v1/search_by_date?tags=story&numericFilters=points%3E20&hitsPerPage=100
 
-.PHONY: help uv-sync install-frontend lint format typecheck test check demo demo-api demo-mobile demo-db demo-down hooks hooks-clean build clean
-.PHONY: unit-test integration-test coverage quick-check seed fetch-data docker-build docker-run ci
-.DELETE_ON_ERROR:
+.PHONY: help build web test lint format check msrv browser-check audit ci demo smoke check-server run dev-api dev-web docker-build docker-check docker-run hooks clean
 
-help:
-	@printf "Available targets:\n"
-	@printf "  uv-sync          Install deps (including dev) via uv sync --all-groups\n"
-	@printf "  install-frontend Install React Native deps in $(MOBILE_DIR) via npm\n"
-	@printf "  lint             Run ruff check across Python sources\n"
-	@printf "  format           Apply ruff format\n"
-	@printf "  typecheck        Run ty and mypy on Python sources\n"
-	@printf "  test             Run pytest suite\n"
-	@printf "  check            Run lint, typecheck, and test\n"
-	@printf "  demo             Launch API + frontend on localhost (requires two terminals)\n"
-	@printf "  demo-db          Start PostgreSQL via docker compose\n"
-	@printf "  demo-api         Launch FastAPI app with uvicorn\n"
-	@printf "  demo-mobile      Start React Native dev server\n"
-	@printf "  demo-down        Stop all containers and remove volumes\n"
-	@printf "  build            Build sdist/wheel with uv\n"
-	@printf "  hooks            Install git hooks via pre-commit (cached locally)\n"
-	@printf "  hooks-clean      Remove pre-commit hooks\n"
-	@printf "  clean            Remove caches, .venv, and coverage files\n"
-	@printf "\n  --- Quick Targets ---\n"
-	@printf "  quick-check      Fast lint-only check for rapid iteration\n"
-	@printf "  unit-test        Run only unit tests (skips integration/slow)\n"
-	@printf "  integration-test Run only integration tests\n"
-	@printf "  coverage         Open HTML coverage report in browser\n"
-	@printf "\n  --- Data & Docker ---\n"
-	@printf "  fetch-data       Fetch latest HN data to data/ directory\n"
-	@printf "  seed             Seed database with fetched HN data\n"
-	@printf "  docker-build     Build Docker image for deployment\n"
-	@printf "  docker-run       Run app in Docker container\n"
-	@printf "\n  --- CI ---\n"
-	@printf "  ci               Full CI pipeline (format check + check)\n"
+help: ## List targets
+	@awk -F ':.*## ' '/^[a-z-]+:.*## / { printf "  %-14s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 
-uv-sync:
-	$(UV) sync --all-groups
+build: web ## Build the web demo and the server for release
+	cargo build --release --locked -p community-pulse-server
 
-install-frontend:
-	@if [ -d "$(MOBILE_DIR)" ]; then \
-		cd "$(MOBILE_DIR)" && $(NPM) install --silent; \
-	else \
-		echo "No $(MOBILE_DIR) directory found; skipping"; \
-	fi
+web: ## Build the web demo into crates/web/dist
+	cd crates/web && trunk build --release --locked
 
-lint:
-	$(UV) run ruff check $(PY_SRC)
+test: ## Run all tests
+	cargo test --locked --workspace
 
-format:
-	$(UV) run ruff format $(PY_SRC)
+lint: ## Check formatting and run Clippy
+	cargo fmt --all --check
+	cargo clippy --locked --workspace --all-targets -- -D warnings
 
-typecheck:
-	$(UV) run ty check .
-	$(UV) run mypy $(PY_SRC)
+format: ## Format the code
+	cargo fmt --all
 
-test:
-	$(UV) run pytest
+check: lint test ## Run lint and tests
 
-check: lint typecheck test
+msrv: ## Check that the library builds with the oldest Rust version it supports
+	@version=$$(sed -n 's/^rust-version = "\(.*\)"/\1/p' crates/core/Cargo.toml); \
+	rustup run "$$version" cargo --version > /dev/null 2>&1 \
+		|| rustup toolchain install "$$version" --profile minimal --no-self-update; \
+	cargo "+$$version" check --locked -p community-pulse
 
-demo:
-	@echo "Starting Community Pulse demo..."
-	@echo ""
-	@echo "Run these commands in separate terminals:"
-	@echo "  Terminal 1: make demo-api    # Starts backend at http://localhost:8001"
-	@echo "  Terminal 2: make demo-mobile # Starts frontend at http://localhost:8081"
-	@echo ""
-	@echo "Then open http://localhost:8081 in your browser."
-	@echo ""
-	@echo "API docs available at http://localhost:8001/docs"
+browser-check: web ## Check the web demo in Chrome (CHROME=path if it is not found)
+	@mkdir -p target/browser
+	npm install --prefix target/browser --no-save --no-audit --no-fund --loglevel error \
+		playwright-core@$(PLAYWRIGHT_VERSION)
+	cargo build --locked -p community-pulse-server --example canned
+	@target/debug/examples/canned $(SMOKE_PORT) crates/web/dist & server=$$!; \
+	trap 'kill $$server 2>/dev/null || true' EXIT; \
+	$(MAKE) --no-print-directory check-server URL=http://127.0.0.1:$(SMOKE_PORT); \
+	NODE_PATH=target/browser/node_modules \
+		node crates/web/tests/browser.cjs http://127.0.0.1:$(SMOKE_PORT)/
 
-demo-db:
-	docker compose up -d db
+audit: ## Check dependencies for known vulnerabilities (needs cargo-audit)
+	cargo audit
 
-demo-down:
-	@# Kill API server on port 8001 if running
-	-@lsof -ti :8001 | xargs -r kill 2>/dev/null || true
-	docker compose down -v
+ci: check msrv browser-check audit docker-check ## Run everything CI does
 
-# Demo targets are blocking; run in separate shells/tmux panes.
-demo-api:
-	$(UV) run uvicorn $(APP_MODULE) --reload --host 0.0.0.0 --port 8001
+demo: ## Rank the topics of recent Hacker News stories with the library
+	curl -fsS --retry 5 --retry-all-errors '$(RECENT_STORIES)' \
+		| cargo run --quiet --locked -p community-pulse --example rank
 
-demo-mobile:
-	@if [ -d "$(MOBILE_DIR)" ]; then \
-		cd "$(MOBILE_DIR)" && $(NPM) start; \
-	else \
-		echo "No $(MOBILE_DIR) directory found; skipping"; \
-	fi
+smoke: ## Check the server's API against the real Hacker News
+	cargo build --locked -p community-pulse-server
+	@mkdir -p target/smoke
+	@PORT=$(SMOKE_PORT) BASELINE_PATH=target/smoke/baseline.json \
+		target/debug/community-pulse-server > target/smoke/log 2>&1 & server=$$!; \
+	trap 'kill $$server 2>/dev/null || true' EXIT; \
+	for path in health pulse/current pulse/graph pulse/compare; do \
+		curl -fsS -m 30 --retry 5 --retry-all-errors -o /dev/null \
+			-w "%{http_code} /$$path (%{size_download} bytes)\n" \
+			"http://127.0.0.1:$(SMOKE_PORT)/$$path" || { cat target/smoke/log; exit 1; }; \
+	done; \
+	curl -fsS "http://127.0.0.1:$(SMOKE_PORT)/pulse/current" \
+		| jq -e '.topics | length > 0' > /dev/null || { echo "no topics found"; exit 1; }; \
+	kill -0 $$server || { cat target/smoke/log; exit 1; }
 
-hooks:
-	@mkdir -p "$(PRE_COMMIT_HOME)"
-	PRE_COMMIT_HOME="$(PRE_COMMIT_HOME)" VIRTUALENV_APP_DATA="$(VIRTUALENV_APP_DATA)" $(UV) run pre-commit install --install-hooks --hook-type pre-commit --hook-type pre-push --hook-type commit-msg
+check-server: # Check that the server at URL is healthy and has all files of the web demo
+	@curl -fsS --connect-timeout 2 --retry 20 --retry-delay 1 --retry-all-errors \
+		-o /dev/null $(URL)/health
+	@files=$$(curl -fsS $(URL)/ | grep -oE '[a-z-]+-[0-9a-f]+(_bg)?\.(js|wasm|css)' | sort -u); \
+	[[ $$files == *.wasm* && $$files == *.js* && $$files == *.css* ]]; \
+	for file in $$files; do \
+		curl -fsS -o /dev/null -w "%{http_code} $$file (%{size_download} bytes)\n" $(URL)/$$file; \
+	done
 
-hooks-clean:
-	@mkdir -p "$(PRE_COMMIT_HOME)"
-	PRE_COMMIT_HOME="$(PRE_COMMIT_HOME)" VIRTUALENV_APP_DATA="$(VIRTUALENV_APP_DATA)" $(UV) run pre-commit uninstall
+run: web ## Serve the API and web demo at http://localhost:8000
+	PORT=$(PORT) cargo run --release -p community-pulse-server
 
-build:
-	$(UV) build
+dev-api: ## Run the API for use with dev-web
+	cargo run -p community-pulse-server
 
-clean:
-	-rm -rf .venv .mypy_cache .pytest_cache .ruff_cache htmlcov coverage.xml
+dev-web: ## Serve the web demo with live reload at http://localhost:8080
+	cd crates/web && trunk serve
 
-# ─────────────────────────────────────────────────────────────────────────────
-# Quick targets for rapid development iteration
-# ─────────────────────────────────────────────────────────────────────────────
+docker-build: ## Build the production image
+	@mkdir -p target
+	docker build -t community-pulse .
 
-quick-check: lint
-	@echo "Quick check passed (lint only)"
+docker-check: docker-build ## Check that the production image starts and serves the demo
+	@docker run --rm --name community-pulse-check -p 127.0.0.1:$(SMOKE_PORT):8000 \
+		community-pulse > target/docker-check.log 2>&1 & \
+	trap 'docker stop community-pulse-check > /dev/null 2>&1 || true' EXIT; \
+	$(MAKE) --no-print-directory check-server URL=http://127.0.0.1:$(SMOKE_PORT) \
+		|| { cat target/docker-check.log; exit 1; }; \
+	docker cp community-pulse-check:/etc/ssl/certs/ca-certificates.crt - \
+		| grep -ac 'BEGIN CERTIFICATE' > /dev/null \
+		|| { echo "the image has no CA certificates, so it cannot reach Hacker News"; exit 1; }
 
-unit-test:
-	$(UV) run pytest -m "unit and not slow and not integration" --tb=short
+docker-run: docker-build ## Run the production image
+	docker run --rm -p $(PORT):8000 community-pulse
 
-integration-test:
-	$(UV) run pytest -m "integration" --tb=short
+hooks: ## Install the pre-commit and pre-push hooks
+	pre-commit install --hook-type pre-commit --hook-type pre-push
 
-coverage:
-	@if [ -d htmlcov ]; then \
-		xdg-open htmlcov/index.html 2>/dev/null || open htmlcov/index.html 2>/dev/null || echo "Open htmlcov/index.html in browser"; \
-	else \
-		echo "No coverage report found. Run 'make test' first."; \
-	fi
-
-# ─────────────────────────────────────────────────────────────────────────────
-# Data and Docker targets
-# ─────────────────────────────────────────────────────────────────────────────
-
-fetch-data:
-	$(UV) run python scripts/fetch_hn_data.py
-
-seed: demo-db
-	@echo "Waiting for database to be ready..."
-	@sleep 3
-	$(UV) run python scripts/seed_db.py
-
-docker-build:
-	docker build -t community-pulse:latest .
-
-docker-run: docker-build
-	docker run --rm -p 8001:8001 --env-file .env community-pulse:latest
-
-# ─────────────────────────────────────────────────────────────────────────────
-# CI target - mirrors what runs in GitHub Actions
-# ─────────────────────────────────────────────────────────────────────────────
-
-ci:
-	@echo "Running CI pipeline..."
-	$(UV) run ruff format --check $(PY_SRC)
-	$(MAKE) check
-	@echo "CI pipeline passed!"
+clean: ## Remove build output
+	cargo clean
+	rm -rf crates/web/dist

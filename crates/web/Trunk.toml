@@ -1,0 +1,11 @@
+[[proxy]]
+backend = "http://localhost:8000/pulse"
+
+# The server sends these copies as they are, instead of compressing each reply.
+[[hooks]]
+stage = "post_build"
+command = "sh"
+command_arguments = ["-c", '''
+[ "$TRUNK_PROFILE" = release ] || exit 0
+gzip -k9 "$TRUNK_STAGING_DIR"/*.wasm "$TRUNK_STAGING_DIR"/*.js "$TRUNK_STAGING_DIR"/*.css
+''']

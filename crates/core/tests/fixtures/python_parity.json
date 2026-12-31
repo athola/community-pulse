@@ -1,0 +1,2299 @@
+{
+ "mixed_100": {
+  "posts": [
+   {
+    "id": "0",
+    "title": "GitHub outage",
+    "content": "",
+    "author": "u4",
+    "url": "https://example.com/0",
+    "score": 130,
+    "comment_count": 15
+   },
+   {
+    "id": "1",
+    "title": "CVE-2025 advisory / GitHub outage",
+    "content": "",
+    "author": "u24",
+    "url": "https://example.com/1",
+    "score": 403,
+    "comment_count": 26
+   },
+   {
+    "id": "2",
+    "title": "Gardening notes",
+    "content": "",
+    "author": "u31",
+    "url": "https://example.com/2",
+    "score": 14,
+    "comment_count": 49
+   },
+   {
+    "id": "3",
+    "title": "GitHub outage / LLM agents",
+    "content": "",
+    "author": "u28",
+    "url": "https://example.com/3",
+    "score": 136,
+    "comment_count": 29
+   },
+   {
+    "id": "4",
+    "title": "Rust compiler / Postgres indexes",
+    "content": "",
+    "author": "u1",
+    "url": "https://example.com/4",
+    "score": 11,
+    "comment_count": 3
+   },
+   {
+    "id": "5",
+    "title": "Startup lessons / LLM agents / Kubernetes operators",
+    "content": "",
+    "author": "u13",
+    "url": "https://example.com/5",
+    "score": 496,
+    "comment_count": 54
+   },
+   {
+    "id": "6",
+    "title": "LLM agents / Startup lessons / TypeScript types",
+    "content": "",
+    "author": "u28",
+    "url": "https://example.com/6",
+    "score": 480,
+    "comment_count": 63
+   },
+   {
+    "id": "7",
+    "title": "TypeScript types / Postgres indexes",
+    "content": "",
+    "author": "u14",
+    "url": "https://example.com/7",
+    "score": 346,
+    "comment_count": 28
+   },
+   {
+    "id": "8",
+    "title": "Golang scheduler / LLM agents",
+    "content": "",
+    "author": "u26",
+    "url": "https://example.com/8",
+    "score": 428,
+    "comment_count": 71
+   },
+   {
+    "id": "9",
+    "title": "Rust compiler / Python packaging / Golang scheduler",
+    "content": "",
+    "author": "u7",
+    "url": "https://example.com/9",
+    "score": 380,
+    "comment_count": 42
+   },
+   {
+    "id": "10",
+    "title": "Startup lessons / Kubernetes operators / TypeScript types",
+    "content": "",
+    "author": "u19",
+    "url": "https://example.com/10",
+    "score": 145,
+    "comment_count": 75
+   },
+   {
+    "id": "11",
+    "title": "Startup lessons / Kubernetes operators",
+    "content": "",
+    "author": "u37",
+    "url": "https://example.com/11",
+    "score": 436,
+    "comment_count": 4
+   },
+   {
+    "id": "12",
+    "title": "TypeScript types / Kubernetes operators",
+    "content": "",
+    "author": "u26",
+    "url": "https://example.com/12",
+    "score": 340,
+    "comment_count": 22
+   },
+   {
+    "id": "13",
+    "title": "Startup lessons",
+    "content": "",
+    "author": "u23",
+    "url": "https://example.com/13",
+    "score": 44,
+    "comment_count": 56
+   },
+   {
+    "id": "14",
+    "title": "Startup lessons / Rust compiler / Python packaging",
+    "content": "",
+    "author": "u33",
+    "url": "https://example.com/14",
+    "score": 430,
+    "comment_count": 50
+   },
+   {
+    "id": "15",
+    "title": "CVE-2025 advisory",
+    "content": "",
+    "author": "u1",
+    "url": "https://example.com/15",
+    "score": 240,
+    "comment_count": 5
+   },
+   {
+    "id": "16",
+    "title": "GitHub outage",
+    "content": "",
+    "author": "u37",
+    "url": "https://example.com/16",
+    "score": 296,
+    "comment_count": 50
+   },
+   {
+    "id": "17",
+    "title": "Python packaging / GitHub outage / TypeScript types",
+    "content": "",
+    "author": "u0",
+    "url": "https://example.com/17",
+    "score": 394,
+    "comment_count": 25
+   },
+   {
+    "id": "18",
+    "title": "Startup lessons / TypeScript types",
+    "content": "",
+    "author": "u25",
+    "url": "https://example.com/18",
+    "score": 263,
+    "comment_count": 44
+   },
+   {
+    "id": "19",
+    "title": "Postgres indexes / CVE-2025 advisory",
+    "content": "",
+    "author": "u17",
+    "url": "https://example.com/19",
+    "score": 337,
+    "comment_count": 70
+   },
+   {
+    "id": "20",
+    "title": "LLM agents / Kubernetes operators",
+    "content": "",
+    "author": "u32",
+    "url": "https://example.com/20",
+    "score": 414,
+    "comment_count": 16
+   },
+   {
+    "id": "21",
+    "title": "Startup lessons / TypeScript types",
+    "content": "",
+    "author": "u27",
+    "url": "https://example.com/21",
+    "score": 486,
+    "comment_count": 7
+   },
+   {
+    "id": "22",
+    "title": "Postgres indexes / Startup lessons",
+    "content": "",
+    "author": "u12",
+    "url": "https://example.com/22",
+    "score": 481,
+    "comment_count": 64
+   },
+   {
+    "id": "23",
+    "title": "CVE-2025 advisory / Postgres indexes",
+    "content": "",
+    "author": "u26",
+    "url": "https://example.com/23",
+    "score": 177,
+    "comment_count": 0
+   },
+   {
+    "id": "24",
+    "title": "Startup lessons / Postgres indexes",
+    "content": "",
+    "author": "u29",
+    "url": "https://example.com/24",
+    "score": 307,
+    "comment_count": 3
+   },
+   {
+    "id": "25",
+    "title": "Python packaging",
+    "content": "",
+    "author": "u35",
+    "url": "https://example.com/25",
+    "score": 299,
+    "comment_count": 23
+   },
+   {
+    "id": "26",
+    "title": "Gardening notes",
+    "content": "",
+    "author": "u35",
+    "url": "https://example.com/26",
+    "score": 408,
+    "comment_count": 32
+   },
+   {
+    "id": "27",
+    "title": "Gardening notes",
+    "content": "",
+    "author": "u4",
+    "url": "https://example.com/27",
+    "score": 42,
+    "comment_count": 2
+   },
+   {
+    "id": "28",
+    "title": "LLM agents / Golang scheduler",
+    "content": "",
+    "author": "u15",
+    "url": "https://example.com/28",
+    "score": 137,
+    "comment_count": 14
+   },
+   {
+    "id": "29",
+    "title": "Python packaging / Postgres indexes",
+    "content": "",
+    "author": "u18",
+    "url": "https://example.com/29",
+    "score": 35,
+    "comment_count": 21
+   },
+   {
+    "id": "30",
+    "title": "Golang scheduler",
+    "content": "",
+    "author": "u33",
+    "url": "https://example.com/30",
+    "score": 487,
+    "comment_count": 21
+   },
+   {
+    "id": "31",
+    "title": "Golang scheduler / GitHub outage / CVE-2025 advisory",
+    "content": "",
+    "author": "u20",
+    "url": "https://example.com/31",
+    "score": 254,
+    "comment_count": 60
+   },
+   {
+    "id": "32",
+    "title": "Gardening notes",
+    "content": "",
+    "author": "u1",
+    "url": "https://example.com/32",
+    "score": 159,
+    "comment_count": 49
+   },
+   {
+    "id": "33",
+    "title": "Kubernetes operators",
+    "content": "",
+    "author": "u12",
+    "url": "https://example.com/33",
+    "score": 132,
+    "comment_count": 13
+   },
+   {
+    "id": "34",
+    "title": "Startup lessons",
+    "content": "",
+    "author": "u13",
+    "url": "https://example.com/34",
+    "score": 494,
+    "comment_count": 77
+   },
+   {
+    "id": "35",
+    "title": "LLM agents / TypeScript types",
+    "content": "",
+    "author": "u1",
+    "url": "https://example.com/35",
+    "score": 203,
+    "comment_count": 18
+   },
+   {
+    "id": "36",
+    "title": "Gardening notes",
+    "content": "",
+    "author": "u10",
+    "url": "https://example.com/36",
+    "score": 228,
+    "comment_count": 64
+   },
+   {
+    "id": "37",
+    "title": "Kubernetes operators / Startup lessons / TypeScript types",
+    "content": "",
+    "author": "u33",
+    "url": "https://example.com/37",
+    "score": 230,
+    "comment_count": 28
+   },
+   {
+    "id": "38",
+    "title": "LLM agents / Kubernetes operators",
+    "content": "",
+    "author": "u36",
+    "url": "https://example.com/38",
+    "score": 411,
+    "comment_count": 41
+   },
+   {
+    "id": "39",
+    "title": "Kubernetes operators / LLM agents / Golang scheduler",
+    "content": "",
+    "author": "u8",
+    "url": "https://example.com/39",
+    "score": 495,
+    "comment_count": 27
+   },
+   {
+    "id": "40",
+    "title": "Gardening notes",
+    "content": "",
+    "author": "u19",
+    "url": "https://example.com/40",
+    "score": 36,
+    "comment_count": 9
+   },
+   {
+    "id": "41",
+    "title": "Golang scheduler",
+    "content": "",
+    "author": "u10",
+    "url": "https://example.com/41",
+    "score": 213,
+    "comment_count": 72
+   },
+   {
+    "id": "42",
+    "title": "Python packaging",
+    "content": "",
+    "author": "u0",
+    "url": "https://example.com/42",
+    "score": 287,
+    "comment_count": 4
+   },
+   {
+    "id": "43",
+    "title": "TypeScript types / CVE-2025 advisory",
+    "content": "",
+    "author": "u10",
+    "url": "https://example.com/43",
+    "score": 423,
+    "comment_count": 79
+   },
+   {
+    "id": "44",
+    "title": "LLM agents / Kubernetes operators",
+    "content": "",
+    "author": "u12",
+    "url": "https://example.com/44",
+    "score": 177,
+    "comment_count": 12
+   },
+   {
+    "id": "45",
+    "title": "GitHub outage",
+    "content": "",
+    "author": "u27",
+    "url": "https://example.com/45",
+    "score": 302,
+    "comment_count": 24
+   },
+   {
+    "id": "46",
+    "title": "Rust compiler / Kubernetes operators",
+    "content": "",
+    "author": "u18",
+    "url": "https://example.com/46",
+    "score": 258,
+    "comment_count": 63
+   },
+   {
+    "id": "47",
+    "title": "Gardening notes",
+    "content": "",
+    "author": "u20",
+    "url": "https://example.com/47",
+    "score": 313,
+    "comment_count": 51
+   },
+   {
+    "id": "48",
+    "title": "LLM agents",
+    "content": "",
+    "author": "u10",
+    "url": "https://example.com/48",
+    "score": 102,
+    "comment_count": 41
+   },
+   {
+    "id": "49",
+    "title": "Python packaging / Postgres indexes",
+    "content": "",
+    "author": "u27",
+    "url": "https://example.com/49",
+    "score": 109,
+    "comment_count": 34
+   },
+   {
+    "id": "50",
+    "title": "Rust compiler / Kubernetes operators / Postgres indexes",
+    "content": "",
+    "author": "u34",
+    "url": "https://example.com/50",
+    "score": 248,
+    "comment_count": 68
+   },
+   {
+    "id": "51",
+    "title": "Rust compiler",
+    "content": "",
+    "author": "u2",
+    "url": "https://example.com/51",
+    "score": 43,
+    "comment_count": 17
+   },
+   {
+    "id": "52",
+    "title": "Python packaging",
+    "content": "",
+    "author": "u34",
+    "url": "https://example.com/52",
+    "score": 109,
+    "comment_count": 34
+   },
+   {
+    "id": "53",
+    "title": "GitHub outage",
+    "content": "",
+    "author": "u32",
+    "url": "https://example.com/53",
+    "score": 430,
+    "comment_count": 32
+   },
+   {
+    "id": "54",
+    "title": "Postgres indexes",
+    "content": "",
+    "author": "u21",
+    "url": "https://example.com/54",
+    "score": 58,
+    "comment_count": 37
+   },
+   {
+    "id": "55",
+    "title": "GitHub outage",
+    "content": "",
+    "author": "u31",
+    "url": "https://example.com/55",
+    "score": 69,
+    "comment_count": 74
+   },
+   {
+    "id": "56",
+    "title": "Rust compiler / Postgres indexes",
+    "content": "",
+    "author": "u2",
+    "url": "https://example.com/56",
+    "score": 208,
+    "comment_count": 9
+   },
+   {
+    "id": "57",
+    "title": "Python packaging / GitHub outage",
+    "content": "",
+    "author": "u21",
+    "url": "https://example.com/57",
+    "score": 58,
+    "comment_count": 78
+   },
+   {
+    "id": "58",
+    "title": "Kubernetes operators / Rust compiler",
+    "content": "",
+    "author": "u36",
+    "url": "https://example.com/58",
+    "score": 281,
+    "comment_count": 28
+   },
+   {
+    "id": "59",
+    "title": "Rust compiler / Golang scheduler",
+    "content": "",
+    "author": "u23",
+    "url": "https://example.com/59",
+    "score": 456,
+    "comment_count": 37
+   },
+   {
+    "id": "60",
+    "title": "Startup lessons / Rust compiler",
+    "content": "",
+    "author": "u29",
+    "url": "https://example.com/60",
+    "score": 459,
+    "comment_count": 35
+   },
+   {
+    "id": "61",
+    "title": "Gardening notes",
+    "content": "",
+    "author": "u2",
+    "url": "https://example.com/61",
+    "score": 423,
+    "comment_count": 37
+   },
+   {
+    "id": "62",
+    "title": "Gardening notes",
+    "content": "",
+    "author": "u39",
+    "url": "https://example.com/62",
+    "score": 343,
+    "comment_count": 1
+   },
+   {
+    "id": "63",
+    "title": "Gardening notes",
+    "content": "",
+    "author": "u26",
+    "url": "https://example.com/63",
+    "score": 58,
+    "comment_count": 5
+   },
+   {
+    "id": "64",
+    "title": "TypeScript types",
+    "content": "",
+    "author": "u37",
+    "url": "https://example.com/64",
+    "score": 215,
+    "comment_count": 20
+   },
+   {
+    "id": "65",
+    "title": "Gardening notes",
+    "content": "",
+    "author": "u28",
+    "url": "https://example.com/65",
+    "score": 85,
+    "comment_count": 87
+   },
+   {
+    "id": "66",
+    "title": "Python packaging",
+    "content": "",
+    "author": "u6",
+    "url": "https://example.com/66",
+    "score": 222,
+    "comment_count": 48
+   },
+   {
+    "id": "67",
+    "title": "Golang scheduler / Startup lessons",
+    "content": "",
+    "author": "u16",
+    "url": "https://example.com/67",
+    "score": 364,
+    "comment_count": 61
+   },
+   {
+    "id": "68",
+    "title": "Rust compiler",
+    "content": "",
+    "author": "u13",
+    "url": "https://example.com/68",
+    "score": 333,
+    "comment_count": 40
+   },
+   {
+    "id": "69",
+    "title": "Gardening notes",
+    "content": "",
+    "author": "u1",
+    "url": "https://example.com/69",
+    "score": 5,
+    "comment_count": 37
+   },
+   {
+    "id": "70",
+    "title": "GitHub outage / Postgres indexes / CVE-2025 advisory",
+    "content": "",
+    "author": "u25",
+    "url": "https://example.com/70",
+    "score": 160,
+    "comment_count": 51
+   },
+   {
+    "id": "71",
+    "title": "Gardening notes",
+    "content": "",
+    "author": "u4",
+    "url": "https://example.com/71",
+    "score": 467,
+    "comment_count": 40
+   },
+   {
+    "id": "72",
+    "title": "CVE-2025 advisory / Rust compiler",
+    "content": "",
+    "author": "u16",
+    "url": "https://example.com/72",
+    "score": 110,
+    "comment_count": 79
+   },
+   {
+    "id": "73",
+    "title": "CVE-2025 advisory / Postgres indexes",
+    "content": "",
+    "author": "u16",
+    "url": "https://example.com/73",
+    "score": 93,
+    "comment_count": 69
+   },
+   {
+    "id": "74",
+    "title": "Golang scheduler",
+    "content": "",
+    "author": "u12",
+    "url": "https://example.com/74",
+    "score": 126,
+    "comment_count": 46
+   },
+   {
+    "id": "75",
+    "title": "Gardening notes",
+    "content": "",
+    "author": "u17",
+    "url": "https://example.com/75",
+    "score": 45,
+    "comment_count": 57
+   },
+   {
+    "id": "76",
+    "title": "Gardening notes",
+    "content": "",
+    "author": "u36",
+    "url": "https://example.com/76",
+    "score": 329,
+    "comment_count": 43
+   },
+   {
+    "id": "77",
+    "title": "Kubernetes operators",
+    "content": "",
+    "author": "u19",
+    "url": "https://example.com/77",
+    "score": 21,
+    "comment_count": 41
+   },
+   {
+    "id": "78",
+    "title": "Postgres indexes",
+    "content": "",
+    "author": "u37",
+    "url": "https://example.com/78",
+    "score": 457,
+    "comment_count": 38
+   },
+   {
+    "id": "79",
+    "title": "Postgres indexes",
+    "content": "",
+    "author": "u6",
+    "url": "https://example.com/79",
+    "score": 278,
+    "comment_count": 78
+   },
+   {
+    "id": "80",
+    "title": "GitHub outage / Rust compiler",
+    "content": "",
+    "author": "u15",
+    "url": "https://example.com/80",
+    "score": 112,
+    "comment_count": 2
+   },
+   {
+    "id": "81",
+    "title": "Kubernetes operators",
+    "content": "",
+    "author": "u4",
+    "url": "https://example.com/81",
+    "score": 137,
+    "comment_count": 70
+   },
+   {
+    "id": "82",
+    "title": "Gardening notes",
+    "content": "",
+    "author": "u4",
+    "url": "https://example.com/82",
+    "score": 11,
+    "comment_count": 81
+   },
+   {
+    "id": "83",
+    "title": "Gardening notes",
+    "content": "",
+    "author": "u18",
+    "url": "https://example.com/83",
+    "score": 384,
+    "comment_count": 45
+   },
+   {
+    "id": "84",
+    "title": "CVE-2025 advisory / Python packaging",
+    "content": "",
+    "author": "u6",
+    "url": "https://example.com/84",
+    "score": 256,
+    "comment_count": 41
+   },
+   {
+    "id": "85",
+    "title": "Gardening notes",
+    "content": "",
+    "author": "u32",
+    "url": "https://example.com/85",
+    "score": 486,
+    "comment_count": 85
+   },
+   {
+    "id": "86",
+    "title": "Python packaging",
+    "content": "",
+    "author": "u9",
+    "url": "https://example.com/86",
+    "score": 72,
+    "comment_count": 40
+   },
+   {
+    "id": "87",
+    "title": "Rust compiler",
+    "content": "",
+    "author": "u32",
+    "url": "https://example.com/87",
+    "score": 427,
+    "comment_count": 77
+   },
+   {
+    "id": "88",
+    "title": "Python packaging",
+    "content": "",
+    "author": "u13",
+    "url": "https://example.com/88",
+    "score": 72,
+    "comment_count": 69
+   },
+   {
+    "id": "89",
+    "title": "LLM agents / Postgres indexes / TypeScript types",
+    "content": "",
+    "author": "u11",
+    "url": "https://example.com/89",
+    "score": 153,
+    "comment_count": 55
+   },
+   {
+    "id": "90",
+    "title": "Python packaging / LLM agents",
+    "content": "",
+    "author": "u15",
+    "url": "https://example.com/90",
+    "score": 129,
+    "comment_count": 8
+   },
+   {
+    "id": "91",
+    "title": "CVE-2025 advisory / Kubernetes operators / Golang scheduler",
+    "content": "",
+    "author": "u34",
+    "url": "https://example.com/91",
+    "score": 224,
+    "comment_count": 68
+   },
+   {
+    "id": "92",
+    "title": "LLM agents / Kubernetes operators",
+    "content": "",
+    "author": "u21",
+    "url": "https://example.com/92",
+    "score": 87,
+    "comment_count": 33
+   },
+   {
+    "id": "93",
+    "title": "LLM agents / Kubernetes operators",
+    "content": "",
+    "author": "u36",
+    "url": "https://example.com/93",
+    "score": 9,
+    "comment_count": 7
+   },
+   {
+    "id": "94",
+    "title": "Postgres indexes / Python packaging / Startup lessons",
+    "content": "",
+    "author": "u8",
+    "url": "https://example.com/94",
+    "score": 132,
+    "comment_count": 35
+   },
+   {
+    "id": "95",
+    "title": "GitHub outage / Kubernetes operators",
+    "content": "",
+    "author": "u11",
+    "url": "https://example.com/95",
+    "score": 313,
+    "comment_count": 11
+   },
+   {
+    "id": "96",
+    "title": "CVE-2025 advisory",
+    "content": "",
+    "author": "u0",
+    "url": "https://example.com/96",
+    "score": 90,
+    "comment_count": 67
+   },
+   {
+    "id": "97",
+    "title": "Startup lessons",
+    "content": "",
+    "author": "u28",
+    "url": "https://example.com/97",
+    "score": 476,
+    "comment_count": 87
+   },
+   {
+    "id": "98",
+    "title": "TypeScript types / GitHub outage / Postgres indexes",
+    "content": "",
+    "author": "u31",
+    "url": "https://example.com/98",
+    "score": 351,
+    "comment_count": 61
+   },
+   {
+    "id": "99",
+    "title": "Kubernetes operators",
+    "content": "",
+    "author": "u21",
+    "url": "https://example.com/99",
+    "score": 286,
+    "comment_count": 78
+   }
+  ],
+  "previous": {},
+  "topics": [
+   {
+    "slug": "database",
+    "label": "Databases",
+    "pulse_score": 0.3332,
+    "velocity": 1.8,
+    "temporal_velocity": null,
+    "centrality": 0.3392610722531122,
+    "mention_count": 18,
+    "unique_authors": 18,
+    "pulse_rank": 1,
+    "mention_rank": 2,
+    "samples": [
+     "22",
+     "78",
+     "98"
+    ]
+   },
+   {
+    "slug": "cloud",
+    "label": "Cloud / Infrastructure",
+    "pulse_score": 0.3327,
+    "velocity": 2.0,
+    "temporal_velocity": null,
+    "centrality": 0.3349287316980336,
+    "mention_count": 20,
+    "unique_authors": 14,
+    "pulse_rank": 2,
+    "mention_rank": 1,
+    "samples": [
+     "5",
+     "39",
+     "11"
+    ]
+   },
+   {
+    "slug": "python",
+    "label": "Python",
+    "pulse_score": 0.2867,
+    "velocity": 1.5,
+    "temporal_velocity": null,
+    "centrality": 0.3349287316980336,
+    "mention_count": 15,
+    "unique_authors": 13,
+    "pulse_rank": 3,
+    "mention_rank": 5,
+    "samples": [
+     "14",
+     "17",
+     "9"
+    ]
+   },
+   {
+    "slug": "open-source",
+    "label": "Open Source",
+    "pulse_score": 0.2784,
+    "velocity": 1.4,
+    "temporal_velocity": null,
+    "centrality": 0.3392610722531122,
+    "mention_count": 14,
+    "unique_authors": 13,
+    "pulse_rank": 4,
+    "mention_rank": 6,
+    "samples": [
+     "53",
+     "1",
+     "17"
+    ]
+   },
+   {
+    "slug": "startup",
+    "label": "Startups",
+    "pulse_score": 0.2779,
+    "velocity": 1.6,
+    "temporal_velocity": null,
+    "centrality": 0.2984192864447567,
+    "mention_count": 16,
+    "unique_authors": 12,
+    "pulse_rank": 5,
+    "mention_rank": 3,
+    "samples": [
+     "5",
+     "34",
+     "21"
+    ]
+   },
+   {
+    "slug": "ai",
+    "label": "AI / Machine Learning",
+    "pulse_score": 0.2696,
+    "velocity": 1.5,
+    "temporal_velocity": null,
+    "centrality": 0.30275162699983527,
+    "mention_count": 15,
+    "unique_authors": 12,
+    "pulse_rank": 6,
+    "mention_rank": 4,
+    "samples": [
+     "5",
+     "39",
+     "6"
+    ]
+   },
+   {
+    "slug": "rust",
+    "label": "Rust",
+    "pulse_score": 0.2656,
+    "velocity": 1.4,
+    "temporal_velocity": null,
+    "centrality": 0.30275162699983527,
+    "mention_count": 14,
+    "unique_authors": 13,
+    "pulse_rank": 7,
+    "mention_rank": 7,
+    "samples": [
+     "60",
+     "59",
+     "14"
+    ]
+   },
+   {
+    "slug": "javascript",
+    "label": "JavaScript",
+    "pulse_score": 0.2575,
+    "velocity": 1.3,
+    "temporal_velocity": null,
+    "centrality": 0.3033348831960645,
+    "mention_count": 13,
+    "unique_authors": 13,
+    "pulse_rank": 8,
+    "mention_rank": 8,
+    "samples": [
+     "21",
+     "6",
+     "43"
+    ]
+   },
+   {
+    "slug": "security",
+    "label": "Security",
+    "pulse_score": 0.2406,
+    "velocity": 1.2,
+    "temporal_velocity": null,
+    "centrality": 0.3033348831960645,
+    "mention_count": 12,
+    "unique_authors": 11,
+    "pulse_rank": 9,
+    "mention_rank": 9,
+    "samples": [
+     "43",
+     "1",
+     "19"
+    ]
+   },
+   {
+    "slug": "golang",
+    "label": "Go",
+    "pulse_score": 0.232,
+    "velocity": 1.1,
+    "temporal_velocity": null,
+    "centrality": 0.2984192864447567,
+    "mention_count": 11,
+    "unique_authors": 11,
+    "pulse_rank": 10,
+    "mention_rank": 10,
+    "samples": [
+     "39",
+     "30",
+     "59"
+    ]
+   }
+  ],
+  "edges": [
+   {
+    "a": "open-source",
+    "b": "security",
+    "shared_posts": 3
+   },
+   {
+    "a": "ai",
+    "b": "open-source",
+    "shared_posts": 1
+   },
+   {
+    "a": "javascript",
+    "b": "open-source",
+    "shared_posts": 2
+   },
+   {
+    "a": "open-source",
+    "b": "python",
+    "shared_posts": 2
+   },
+   {
+    "a": "javascript",
+    "b": "python",
+    "shared_posts": 1
+   },
+   {
+    "a": "golang",
+    "b": "open-source",
+    "shared_posts": 1
+   },
+   {
+    "a": "golang",
+    "b": "security",
+    "shared_posts": 2
+   },
+   {
+    "a": "database",
+    "b": "open-source",
+    "shared_posts": 2
+   },
+   {
+    "a": "database",
+    "b": "security",
+    "shared_posts": 4
+   },
+   {
+    "a": "open-source",
+    "b": "rust",
+    "shared_posts": 1
+   },
+   {
+    "a": "cloud",
+    "b": "open-source",
+    "shared_posts": 1
+   },
+   {
+    "a": "database",
+    "b": "javascript",
+    "shared_posts": 3
+   },
+   {
+    "a": "javascript",
+    "b": "security",
+    "shared_posts": 1
+   },
+   {
+    "a": "rust",
+    "b": "security",
+    "shared_posts": 1
+   },
+   {
+    "a": "python",
+    "b": "security",
+    "shared_posts": 1
+   },
+   {
+    "a": "cloud",
+    "b": "security",
+    "shared_posts": 1
+   },
+   {
+    "a": "cloud",
+    "b": "golang",
+    "shared_posts": 2
+   },
+   {
+    "a": "ai",
+    "b": "cloud",
+    "shared_posts": 7
+   },
+   {
+    "a": "ai",
+    "b": "startup",
+    "shared_posts": 2
+   },
+   {
+    "a": "cloud",
+    "b": "startup",
+    "shared_posts": 4
+   },
+   {
+    "a": "ai",
+    "b": "javascript",
+    "shared_posts": 3
+   },
+   {
+    "a": "javascript",
+    "b": "startup",
+    "shared_posts": 5
+   },
+   {
+    "a": "ai",
+    "b": "golang",
+    "shared_posts": 3
+   },
+   {
+    "a": "ai",
+    "b": "database",
+    "shared_posts": 1
+   },
+   {
+    "a": "ai",
+    "b": "python",
+    "shared_posts": 1
+   },
+   {
+    "a": "database",
+    "b": "rust",
+    "shared_posts": 3
+   },
+   {
+    "a": "golang",
+    "b": "rust",
+    "shared_posts": 2
+   },
+   {
+    "a": "python",
+    "b": "rust",
+    "shared_posts": 2
+   },
+   {
+    "a": "golang",
+    "b": "python",
+    "shared_posts": 1
+   },
+   {
+    "a": "rust",
+    "b": "startup",
+    "shared_posts": 2
+   },
+   {
+    "a": "python",
+    "b": "startup",
+    "shared_posts": 2
+   },
+   {
+    "a": "cloud",
+    "b": "rust",
+    "shared_posts": 3
+   },
+   {
+    "a": "cloud",
+    "b": "database",
+    "shared_posts": 1
+   },
+   {
+    "a": "database",
+    "b": "startup",
+    "shared_posts": 3
+   },
+   {
+    "a": "database",
+    "b": "python",
+    "shared_posts": 3
+   },
+   {
+    "a": "cloud",
+    "b": "javascript",
+    "shared_posts": 3
+   },
+   {
+    "a": "golang",
+    "b": "startup",
+    "shared_posts": 1
+   }
+  ]
+ },
+ "sparse_30": {
+  "posts": [
+   {
+    "id": "0",
+    "title": "Python packaging",
+    "content": "",
+    "author": "u6",
+    "url": "https://example.com/0",
+    "score": 333,
+    "comment_count": 6
+   },
+   {
+    "id": "1",
+    "title": "Gardening notes",
+    "content": "",
+    "author": "u8",
+    "url": "https://example.com/1",
+    "score": 48,
+    "comment_count": 46
+   },
+   {
+    "id": "2",
+    "title": "LLM agents / Startup lessons",
+    "content": "",
+    "author": "u3",
+    "url": "https://example.com/2",
+    "score": 19,
+    "comment_count": 11
+   },
+   {
+    "id": "3",
+    "title": "Kubernetes operators / Rust compiler",
+    "content": "",
+    "author": "u3",
+    "url": "https://example.com/3",
+    "score": 46,
+    "comment_count": 70
+   },
+   {
+    "id": "4",
+    "title": "LLM agents / Rust compiler",
+    "content": "",
+    "author": "u3",
+    "url": "https://example.com/4",
+    "score": 322,
+    "comment_count": 80
+   },
+   {
+    "id": "5",
+    "title": "LLM agents / Kubernetes operators",
+    "content": "",
+    "author": "u0",
+    "url": "https://example.com/5",
+    "score": 499,
+    "comment_count": 28
+   },
+   {
+    "id": "6",
+    "title": "Gardening notes",
+    "content": "",
+    "author": "u8",
+    "url": "https://example.com/6",
+    "score": 439,
+    "comment_count": 17
+   },
+   {
+    "id": "7",
+    "title": "Kubernetes operators",
+    "content": "",
+    "author": "u2",
+    "url": "https://example.com/7",
+    "score": 276,
+    "comment_count": 15
+   },
+   {
+    "id": "8",
+    "title": "Golang scheduler / Startup lessons",
+    "content": "",
+    "author": "u10",
+    "url": "https://example.com/8",
+    "score": 92,
+    "comment_count": 13
+   },
+   {
+    "id": "9",
+    "title": "GitHub outage / TypeScript types",
+    "content": "",
+    "author": "u5",
+    "url": "https://example.com/9",
+    "score": 49,
+    "comment_count": 70
+   },
+   {
+    "id": "10",
+    "title": "Rust compiler / LLM agents / TypeScript types",
+    "content": "",
+    "author": "u7",
+    "url": "https://example.com/10",
+    "score": 348,
+    "comment_count": 68
+   },
+   {
+    "id": "11",
+    "title": "Postgres indexes / CVE-2025 advisory",
+    "content": "",
+    "author": "u9",
+    "url": "https://example.com/11",
+    "score": 472,
+    "comment_count": 58
+   },
+   {
+    "id": "12",
+    "title": "Golang scheduler",
+    "content": "",
+    "author": "u3",
+    "url": "https://example.com/12",
+    "score": 406,
+    "comment_count": 23
+   },
+   {
+    "id": "13",
+    "title": "TypeScript types / Rust compiler / Golang scheduler",
+    "content": "",
+    "author": "u8",
+    "url": "https://example.com/13",
+    "score": 253,
+    "comment_count": 43
+   },
+   {
+    "id": "14",
+    "title": "CVE-2025 advisory / Golang scheduler / Rust compiler",
+    "content": "",
+    "author": "u1",
+    "url": "https://example.com/14",
+    "score": 262,
+    "comment_count": 53
+   },
+   {
+    "id": "15",
+    "title": "Postgres indexes",
+    "content": "",
+    "author": "u2",
+    "url": "https://example.com/15",
+    "score": 477,
+    "comment_count": 62
+   },
+   {
+    "id": "16",
+    "title": "LLM agents / Rust compiler",
+    "content": "",
+    "author": "u8",
+    "url": "https://example.com/16",
+    "score": 293,
+    "comment_count": 40
+   },
+   {
+    "id": "17",
+    "title": "Postgres indexes",
+    "content": "",
+    "author": "u9",
+    "url": "https://example.com/17",
+    "score": 254,
+    "comment_count": 74
+   },
+   {
+    "id": "18",
+    "title": "Rust compiler / GitHub outage",
+    "content": "",
+    "author": "u4",
+    "url": "https://example.com/18",
+    "score": 242,
+    "comment_count": 89
+   },
+   {
+    "id": "19",
+    "title": "Rust compiler / LLM agents / Golang scheduler",
+    "content": "",
+    "author": "u10",
+    "url": "https://example.com/19",
+    "score": 295,
+    "comment_count": 87
+   },
+   {
+    "id": "20",
+    "title": "Golang scheduler / Kubernetes operators",
+    "content": "",
+    "author": "u10",
+    "url": "https://example.com/20",
+    "score": 177,
+    "comment_count": 2
+   },
+   {
+    "id": "21",
+    "title": "Postgres indexes / Python packaging",
+    "content": "",
+    "author": "u9",
+    "url": "https://example.com/21",
+    "score": 59,
+    "comment_count": 63
+   },
+   {
+    "id": "22",
+    "title": "Gardening notes",
+    "content": "",
+    "author": "u3",
+    "url": "https://example.com/22",
+    "score": 393,
+    "comment_count": 36
+   },
+   {
+    "id": "23",
+    "title": "TypeScript types",
+    "content": "",
+    "author": "u6",
+    "url": "https://example.com/23",
+    "score": 200,
+    "comment_count": 63
+   },
+   {
+    "id": "24",
+    "title": "Gardening notes",
+    "content": "",
+    "author": "u2",
+    "url": "https://example.com/24",
+    "score": 229,
+    "comment_count": 51
+   },
+   {
+    "id": "25",
+    "title": "Golang scheduler / Python packaging",
+    "content": "",
+    "author": "u6",
+    "url": "https://example.com/25",
+    "score": 442,
+    "comment_count": 70
+   },
+   {
+    "id": "26",
+    "title": "Kubernetes operators",
+    "content": "",
+    "author": "u5",
+    "url": "https://example.com/26",
+    "score": 349,
+    "comment_count": 48
+   },
+   {
+    "id": "27",
+    "title": "Python packaging",
+    "content": "",
+    "author": "u1",
+    "url": "https://example.com/27",
+    "score": 90,
+    "comment_count": 19
+   },
+   {
+    "id": "28",
+    "title": "TypeScript types",
+    "content": "",
+    "author": "u0",
+    "url": "https://example.com/28",
+    "score": 248,
+    "comment_count": 75
+   },
+   {
+    "id": "29",
+    "title": "Golang scheduler",
+    "content": "",
+    "author": "u4",
+    "url": "https://example.com/29",
+    "score": 2,
+    "comment_count": 18
+   }
+  ],
+  "previous": {
+   "rust": 2,
+   "ai": 9,
+   "python": 0
+  },
+  "topics": [
+   {
+    "slug": "golang",
+    "label": "Go",
+    "pulse_score": 0.5326,
+    "velocity": 2.6666666666666665,
+    "temporal_velocity": null,
+    "centrality": 0.48561324102562814,
+    "mention_count": 8,
+    "unique_authors": 6,
+    "pulse_rank": 1,
+    "mention_rank": 2,
+    "samples": [
+     "25",
+     "12",
+     "19"
+    ]
+   },
+   {
+    "slug": "rust",
+    "label": "Rust",
+    "pulse_score": 0.4852,
+    "velocity": 2.6666666666666665,
+    "temporal_velocity": 4.0,
+    "centrality": 0.45731923092611354,
+    "mention_count": 8,
+    "unique_authors": 6,
+    "pulse_rank": 2,
+    "mention_rank": 1,
+    "samples": [
+     "10",
+     "4",
+     "19"
+    ]
+   },
+   {
+    "slug": "ai",
+    "label": "AI / Machine Learning",
+    "pulse_score": 0.3717,
+    "velocity": 2.0,
+    "temporal_velocity": 0.6666666666666666,
+    "centrality": 0.41718022451436404,
+    "mention_count": 6,
+    "unique_authors": 5,
+    "pulse_rank": 3,
+    "mention_rank": 3,
+    "samples": [
+     "5",
+     "10",
+     "4"
+    ]
+   },
+   {
+    "slug": "javascript",
+    "label": "JavaScript",
+    "pulse_score": 0.323,
+    "velocity": 1.6666666666666667,
+    "temporal_velocity": null,
+    "centrality": 0.3550156330683926,
+    "mention_count": 5,
+    "unique_authors": 5,
+    "pulse_rank": 4,
+    "mention_rank": 5,
+    "samples": [
+     "10",
+     "13",
+     "28"
+    ]
+   },
+   {
+    "slug": "cloud",
+    "label": "Cloud / Infrastructure",
+    "pulse_score": 0.2973,
+    "velocity": 1.6666666666666667,
+    "temporal_velocity": null,
+    "centrality": 0.31221185546932356,
+    "mention_count": 5,
+    "unique_authors": 5,
+    "pulse_rank": 5,
+    "mention_rank": 4,
+    "samples": [
+     "5",
+     "26",
+     "7"
+    ]
+   },
+   {
+    "slug": "python",
+    "label": "Python",
+    "pulse_score": 0.2058,
+    "velocity": 1.3333333333333333,
+    "temporal_velocity": 2.0,
+    "centrality": 0.1307870989747825,
+    "mention_count": 4,
+    "unique_authors": 3,
+    "pulse_rank": 6,
+    "mention_rank": 6,
+    "samples": [
+     "25",
+     "0",
+     "27"
+    ]
+   },
+   {
+    "slug": "security",
+    "label": "Security",
+    "pulse_score": 0.1828,
+    "velocity": 0.6666666666666666,
+    "temporal_velocity": null,
+    "centrality": 0.23576400828427288,
+    "mention_count": 2,
+    "unique_authors": 2,
+    "pulse_rank": 7,
+    "mention_rank": 10,
+    "samples": [
+     "11",
+     "14"
+    ]
+   },
+   {
+    "slug": "database",
+    "label": "Databases",
+    "pulse_score": 0.1724,
+    "velocity": 1.3333333333333333,
+    "temporal_velocity": null,
+    "centrality": 0.08414199706342296,
+    "mention_count": 4,
+    "unique_authors": 2,
+    "pulse_rank": 8,
+    "mention_rank": 7,
+    "samples": [
+     "15",
+     "11",
+     "17"
+    ]
+   },
+   {
+    "slug": "startup",
+    "label": "Startups",
+    "pulse_score": 0.1436,
+    "velocity": 0.6666666666666666,
+    "temporal_velocity": null,
+    "centrality": 0.20723494615983318,
+    "mention_count": 2,
+    "unique_authors": 2,
+    "pulse_rank": 9,
+    "mention_rank": 8,
+    "samples": [
+     "8",
+     "2"
+    ]
+   },
+   {
+    "slug": "open-source",
+    "label": "Open Source",
+    "pulse_score": 0.1384,
+    "velocity": 0.6666666666666666,
+    "temporal_velocity": null,
+    "centrality": 0.18647007154268058,
+    "mention_count": 2,
+    "unique_authors": 2,
+    "pulse_rank": 10,
+    "mention_rank": 9,
+    "samples": [
+     "18",
+     "9"
+    ]
+   }
+  ],
+  "edges": [
+   {
+    "a": "database",
+    "b": "python",
+    "shared_posts": 1
+   },
+   {
+    "a": "golang",
+    "b": "python",
+    "shared_posts": 1
+   },
+   {
+    "a": "ai",
+    "b": "startup",
+    "shared_posts": 1
+   },
+   {
+    "a": "ai",
+    "b": "rust",
+    "shared_posts": 4
+   },
+   {
+    "a": "ai",
+    "b": "cloud",
+    "shared_posts": 1
+   },
+   {
+    "a": "ai",
+    "b": "javascript",
+    "shared_posts": 1
+   },
+   {
+    "a": "javascript",
+    "b": "rust",
+    "shared_posts": 2
+   },
+   {
+    "a": "ai",
+    "b": "golang",
+    "shared_posts": 1
+   },
+   {
+    "a": "golang",
+    "b": "rust",
+    "shared_posts": 3
+   },
+   {
+    "a": "golang",
+    "b": "startup",
+    "shared_posts": 1
+   },
+   {
+    "a": "cloud",
+    "b": "rust",
+    "shared_posts": 1
+   },
+   {
+    "a": "golang",
+    "b": "javascript",
+    "shared_posts": 1
+   },
+   {
+    "a": "rust",
+    "b": "security",
+    "shared_posts": 1
+   },
+   {
+    "a": "golang",
+    "b": "security",
+    "shared_posts": 1
+   },
+   {
+    "a": "open-source",
+    "b": "rust",
+    "shared_posts": 1
+   },
+   {
+    "a": "cloud",
+    "b": "golang",
+    "shared_posts": 1
+   },
+   {
+    "a": "javascript",
+    "b": "open-source",
+    "shared_posts": 1
+   },
+   {
+    "a": "database",
+    "b": "security",
+    "shared_posts": 1
+   }
+  ]
+ },
+ "no_edges": {
+  "posts": [
+   {
+    "id": "1",
+    "title": "Rust compiler",
+    "content": "",
+    "author": "a",
+    "url": "https://example.com/1",
+    "score": 10,
+    "comment_count": 3
+   },
+   {
+    "id": "2",
+    "title": "Postgres indexes",
+    "content": "",
+    "author": "b",
+    "url": "https://example.com/2",
+    "score": 10,
+    "comment_count": 3
+   },
+   {
+    "id": "3",
+    "title": "Rust compiler",
+    "content": "",
+    "author": "a",
+    "url": "https://example.com/3",
+    "score": 10,
+    "comment_count": 3
+   }
+  ],
+  "previous": {},
+  "topics": [
+   {
+    "slug": "rust",
+    "label": "Rust",
+    "pulse_score": 0.1861,
+    "velocity": 1.3333333333333333,
+    "temporal_velocity": null,
+    "centrality": 0.0,
+    "mention_count": 2,
+    "unique_authors": 1,
+    "pulse_rank": 1,
+    "mention_rank": 1,
+    "samples": [
+     "1",
+     "3"
+    ]
+   },
+   {
+    "slug": "database",
+    "label": "Databases",
+    "pulse_score": 0.1306,
+    "velocity": 0.6666666666666666,
+    "temporal_velocity": null,
+    "centrality": 0.0,
+    "mention_count": 1,
+    "unique_authors": 1,
+    "pulse_rank": 2,
+    "mention_rank": 2,
+    "samples": [
+     "2"
+    ]
+   }
+  ],
+  "edges": []
+ },
+ "single_edge": {
+  "posts": [
+   {
+    "id": "1",
+    "title": "Rust compiler / Postgres indexes",
+    "content": "",
+    "author": "a",
+    "url": "https://example.com/1",
+    "score": 5,
+    "comment_count": 3
+   },
+   {
+    "id": "2",
+    "title": "Rust compiler",
+    "content": "",
+    "author": "b",
+    "url": "https://example.com/2",
+    "score": 9,
+    "comment_count": 3
+   }
+  ],
+  "previous": {
+   "rust": 4
+  },
+  "topics": [
+   {
+    "slug": "rust",
+    "label": "Rust",
+    "pulse_score": 0.5684,
+    "velocity": 2.0,
+    "temporal_velocity": 0.5,
+    "centrality": 0.7071067811865476,
+    "mention_count": 2,
+    "unique_authors": 2,
+    "pulse_rank": 1,
+    "mention_rank": 1,
+    "samples": [
+     "2",
+     "1"
+    ]
+   },
+   {
+    "slug": "database",
+    "label": "Databases",
+    "pulse_score": 0.4101,
+    "velocity": 1.0,
+    "temporal_velocity": null,
+    "centrality": 0.7071067811865476,
+    "mention_count": 1,
+    "unique_authors": 1,
+    "pulse_rank": 2,
+    "mention_rank": 2,
+    "samples": [
+     "1"
+    ]
+   }
+  ],
+  "edges": [
+   {
+    "a": "database",
+    "b": "rust",
+    "shared_posts": 1
+   }
+  ]
+ },
+ "star": {
+  "posts": [
+   {
+    "id": "0",
+    "title": "Rust compiler / Python packaging",
+    "content": "",
+    "author": "u0",
+    "url": "https://example.com/0",
+    "score": 0,
+    "comment_count": 3
+   },
+   {
+    "id": "1",
+    "title": "Rust compiler / Golang scheduler",
+    "content": "",
+    "author": "u1",
+    "url": "https://example.com/1",
+    "score": 1,
+    "comment_count": 3
+   },
+   {
+    "id": "2",
+    "title": "Rust compiler / Kubernetes operators",
+    "content": "",
+    "author": "u2",
+    "url": "https://example.com/2",
+    "score": 2,
+    "comment_count": 3
+   },
+   {
+    "id": "3",
+    "title": "Rust compiler / CVE-2025 advisory",
+    "content": "",
+    "author": "u3",
+    "url": "https://example.com/3",
+    "score": 3,
+    "comment_count": 3
+   }
+  ],
+  "previous": {},
+  "topics": [
+   {
+    "slug": "rust",
+    "label": "Rust",
+    "pulse_score": 0.8481,
+    "velocity": 4.0,
+    "temporal_velocity": null,
+    "centrality": 0.7071069290249942,
+    "mention_count": 4,
+    "unique_authors": 4,
+    "pulse_rank": 1,
+    "mention_rank": 1,
+    "samples": [
+     "3",
+     "2",
+     "1"
+    ]
+   },
+   {
+    "slug": "python",
+    "label": "Python",
+    "pulse_score": 0.2289,
+    "velocity": 1.0,
+    "temporal_velocity": null,
+    "centrality": 0.353553316674035,
+    "mention_count": 1,
+    "unique_authors": 1,
+    "pulse_rank": 2,
+    "mention_rank": 2,
+    "samples": [
+     "0"
+    ]
+   },
+   {
+    "slug": "golang",
+    "label": "Go",
+    "pulse_score": 0.2289,
+    "velocity": 1.0,
+    "temporal_velocity": null,
+    "centrality": 0.353553316674035,
+    "mention_count": 1,
+    "unique_authors": 1,
+    "pulse_rank": 3,
+    "mention_rank": 3,
+    "samples": [
+     "1"
+    ]
+   },
+   {
+    "slug": "cloud",
+    "label": "Cloud / Infrastructure",
+    "pulse_score": 0.2289,
+    "velocity": 1.0,
+    "temporal_velocity": null,
+    "centrality": 0.353553316674035,
+    "mention_count": 1,
+    "unique_authors": 1,
+    "pulse_rank": 4,
+    "mention_rank": 4,
+    "samples": [
+     "2"
+    ]
+   },
+   {
+    "slug": "security",
+    "label": "Security",
+    "pulse_score": 0.2289,
+    "velocity": 1.0,
+    "temporal_velocity": null,
+    "centrality": 0.353553316674035,
+    "mention_count": 1,
+    "unique_authors": 1,
+    "pulse_rank": 5,
+    "mention_rank": 5,
+    "samples": [
+     "3"
+    ]
+   }
+  ],
+  "edges": [
+   {
+    "a": "python",
+    "b": "rust",
+    "shared_posts": 1
+   },
+   {
+    "a": "golang",
+    "b": "rust",
+    "shared_posts": 1
+   },
+   {
+    "a": "cloud",
+    "b": "rust",
+    "shared_posts": 1
+   },
+   {
+    "a": "rust",
+    "b": "security",
+    "shared_posts": 1
+   }
+  ]
+ },
+ "two_components": {
+  "posts": [
+   {
+    "id": "1",
+    "title": "Rust compiler / Python packaging",
+    "content": "",
+    "author": "a",
+    "url": "https://example.com/1",
+    "score": 10,
+    "comment_count": 3
+   },
+   {
+    "id": "2",
+    "title": "Python packaging / LLM agents",
+    "content": "",
+    "author": "b",
+    "url": "https://example.com/2",
+    "score": 10,
+    "comment_count": 3
+   },
+   {
+    "id": "3",
+    "title": "Startup lessons / GitHub outage",
+    "content": "",
+    "author": "c",
+    "url": "https://example.com/3",
+    "score": 10,
+    "comment_count": 3
+   },
+   {
+    "id": "4",
+    "title": "Postgres indexes",
+    "content": "",
+    "author": "d",
+    "url": "https://example.com/4",
+    "score": 10,
+    "comment_count": 3
+   }
+  ],
+  "previous": {},
+  "topics": [
+   {
+    "slug": "python",
+    "label": "Python",
+    "pulse_score": 0.4956,
+    "velocity": 2.0,
+    "temporal_velocity": null,
+    "centrality": 0.7071067811066628,
+    "mention_count": 2,
+    "unique_authors": 2,
+    "pulse_rank": 1,
+    "mention_rank": 1,
+    "samples": [
+     "1",
+     "2"
+    ]
+   },
+   {
+    "slug": "rust",
+    "label": "Rust",
+    "pulse_score": 0.2689,
+    "velocity": 1.0,
+    "temporal_velocity": null,
+    "centrality": 0.49999999994351296,
+    "mention_count": 1,
+    "unique_authors": 1,
+    "pulse_rank": 2,
+    "mention_rank": 2,
+    "samples": [
+     "1"
+    ]
+   },
+   {
+    "slug": "ai",
+    "label": "AI / Machine Learning",
+    "pulse_score": 0.2689,
+    "velocity": 1.0,
+    "temporal_velocity": null,
+    "centrality": 0.49999999994351296,
+    "mention_count": 1,
+    "unique_authors": 1,
+    "pulse_rank": 3,
+    "mention_rank": 3,
+    "samples": [
+     "2"
+    ]
+   },
+   {
+    "slug": "startup",
+    "label": "Startups",
+    "pulse_score": 0.1508,
+    "velocity": 1.0,
+    "temporal_velocity": null,
+    "centrality": 1.0628924235733579e-05,
+    "mention_count": 1,
+    "unique_authors": 1,
+    "pulse_rank": 4,
+    "mention_rank": 4,
+    "samples": [
+     "3"
+    ]
+   },
+   {
+    "slug": "open-source",
+    "label": "Open Source",
+    "pulse_score": 0.1508,
+    "velocity": 1.0,
+    "temporal_velocity": null,
+    "centrality": 1.0628924235733579e-05,
+    "mention_count": 1,
+    "unique_authors": 1,
+    "pulse_rank": 5,
+    "mention_rank": 5,
+    "samples": [
+     "3"
+    ]
+   },
+   {
+    "slug": "database",
+    "label": "Databases",
+    "pulse_score": 0.1208,
+    "velocity": 1.0,
+    "temporal_velocity": null,
+    "centrality": 0.0,
+    "mention_count": 1,
+    "unique_authors": 1,
+    "pulse_rank": 6,
+    "mention_rank": 6,
+    "samples": [
+     "4"
+    ]
+   }
+  ],
+  "edges": [
+   {
+    "a": "python",
+    "b": "rust",
+    "shared_posts": 1
+   },
+   {
+    "a": "ai",
+    "b": "python",
+    "shared_posts": 1
+   },
+   {
+    "a": "open-source",
+    "b": "startup",
+    "shared_posts": 1
+   }
+  ]
+ },
+ "body_match": {
+  "posts": [
+   {
+    "id": "1",
+    "title": "Weekend project",
+    "content": "written in python with sqlite",
+    "author": "a",
+    "url": "https://example.com/1",
+    "score": 10,
+    "comment_count": 3
+   }
+  ],
+  "previous": {},
+  "topics": [
+   {
+    "slug": "python",
+    "label": "Python",
+    "pulse_score": 0.4851,
+    "velocity": 1.0,
+    "temporal_velocity": null,
+    "centrality": 0.7071067811865476,
+    "mention_count": 1,
+    "unique_authors": 1,
+    "pulse_rank": 1,
+    "mention_rank": 1,
+    "samples": [
+     "1"
+    ]
+   },
+   {
+    "slug": "database",
+    "label": "Databases",
+    "pulse_score": 0.4851,
+    "velocity": 1.0,
+    "temporal_velocity": null,
+    "centrality": 0.7071067811865476,
+    "mention_count": 1,
+    "unique_authors": 1,
+    "pulse_rank": 2,
+    "mention_rank": 2,
+    "samples": [
+     "1"
+    ]
+   }
+  ],
+  "edges": [
+   {
+    "a": "database",
+    "b": "python",
+    "shared_posts": 1
+   }
+  ]
+ },
+ "no_topics": {
+  "posts": [
+   {
+    "id": "1",
+    "title": "Gardening notes",
+    "content": "",
+    "author": "a",
+    "url": "https://example.com/1",
+    "score": 10,
+    "comment_count": 3
+   }
+  ],
+  "previous": {},
+  "topics": [],
+  "edges": []
+ }
+}

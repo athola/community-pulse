@@ -1,0 +1,10 @@
+name: Install Trunk
+description: Installs the Trunk release that crates/web/install-trunk.sh names
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        crates/web/install-trunk.sh "$RUNNER_TEMP/bin"
+        echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"

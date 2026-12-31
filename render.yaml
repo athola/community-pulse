@@ -1,0 +1,13 @@
+# See https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: community-pulse
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    autoDeployTrigger: checksPass
+    branch: master
+    envVars:
+      # See "Deploy" in docs/server.md.
+      - key: CLIENT_IP_HEADER
+        value: CF-Connecting-IP

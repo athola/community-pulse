@@ -1,0 +1,17 @@
+[package]
+name = "community-pulse"
+description = "Detects emerging topics in community posts using mention counts and co-occurrence graph centrality"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true
