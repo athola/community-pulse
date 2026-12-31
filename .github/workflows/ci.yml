@@ -13,55 +13,66 @@ jobs:
   lint:
     name: Lint
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: make lint
 
   test:
     name: Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: make test
+      - run: make msrv
 
   web:
-    name: Web build
+    name: Web demo
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/install-trunk
-      - run: make web
+      - run: make browser-check
 
   # Render builds this image once CI has passed.
   docker:
     name: Docker image
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: make docker-check
 
   audit:
     name: Known vulnerabilities
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - run: cargo install cargo-audit --locked --quiet
-      # A new advisory must not block deploys of unrelated changes.
-      - run: make audit
-        continue-on-error: true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Render deploys only if all checks pass. Neither a new advisory nor a failed
+      # download may hold back an unrelated change. weekly.yml fails on both.
+      - run: |
+          if ! cargo install cargo-audit --locked --quiet; then
+            echo "::warning::cargo-audit could not be installed, so nothing was checked"
+          elif ! make audit; then
+            echo "::warning::A dependency has a known vulnerability, or the check failed. See the log."
+          fi
 
   tag:
     name: Tag new version
     if: github.event_name == 'push'
     needs: [lint, test, web, docker]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write
       actions: write
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Tag and release, if the version is new

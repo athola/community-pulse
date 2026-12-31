@@ -1,17 +1,10 @@
 name: Install Trunk
-description: Installs a pinned, checksum-verified Trunk release
+description: Installs the Trunk release that crates/web/install-trunk.sh names
 
 runs:
   using: composite
   steps:
     - shell: bash
-      env:
-        VERSION: v0.22.3
-        SHA256: 755255661b7742c87dcf7f966d71c5b0b36cc45ab937305f3a5d297c46f5e797
       run: |
-        archive="$RUNNER_TEMP/trunk.tar.gz"
-        curl -fsSL -o "$archive" "https://github.com/trunk-rs/trunk/releases/download/$VERSION/trunk-x86_64-unknown-linux-gnu.tar.gz"
-        echo "$SHA256  $archive" | sha256sum --check
-        mkdir -p "$RUNNER_TEMP/bin"
-        tar -xzf "$archive" -C "$RUNNER_TEMP/bin"
+        crates/web/install-trunk.sh "$RUNNER_TEMP/bin"
         echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"

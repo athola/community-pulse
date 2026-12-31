@@ -6,34 +6,32 @@ on:
   # Used by ci.yml after it creates a tag. Run it on a tag, not a branch.
   workflow_dispatch:
 
-env:
-  IMAGE: ghcr.io/${{ github.repository }}
-
 jobs:
   docker:
     name: Docker image
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
-      - uses: docker/login-action@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: meta
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ${{ env.IMAGE }}
+          images: ghcr.io/${{ github.repository }}
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=sha,prefix=
-      - uses: docker/build-push-action@v7
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           push: true
@@ -44,13 +42,14 @@ jobs:
     name: GitHub release
     # Not the latest, so that the binary works with somewhat older glibc versions.
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     needs: docker
     permissions:
       contents: write
     env:
       TAG: ${{ github.ref_name }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/install-trunk
       - run: make build
       - name: Package server and web demo
@@ -61,7 +60,20 @@ jobs:
           cp target/release/community-pulse-server LICENSE "$name/"
           cp -r crates/web/dist "$name/crates/web/"
           tar -czf "$name.tar.gz" "$name"
+      - name: Start the packaged server once
+        run: |
+          mkdir "$RUNNER_TEMP/unpacked"
+          tar -xzf "community-pulse-$TAG-x86_64-linux.tar.gz" -C "$RUNNER_TEMP/unpacked"
+          cd "$RUNNER_TEMP/unpacked/community-pulse-$TAG-x86_64-linux"
+          PORT=18000 BASELINE_PATH="$RUNNER_TEMP/baseline.json" ./community-pulse-server &
+          make -C "$GITHUB_WORKSPACE" check-server URL=http://127.0.0.1:18000
+          kill $!
       - name: Create release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create "$TAG" --title "Release $TAG" --generate-notes "community-pulse-$TAG-x86_64-linux.tar.gz"
+        run: |
+          flags=()
+          # Such as v1.0.0-rc.1.
+          if [[ $TAG == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" --title "Release $TAG" --generate-notes "${flags[@]}" \
+            "community-pulse-$TAG-x86_64-linux.tar.gz"

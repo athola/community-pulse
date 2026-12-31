@@ -111,7 +111,8 @@ The score combines five signals, so the most mentioned topic is not always first
 
 ```bash
 make check               # lint and test
-make ci                  # all that CI runs (also needs Trunk, cargo-audit and Docker)
+make ci                  # all that CI runs (also needs Trunk, npm, Chrome, cargo-audit and Docker)
+make browser-check       # check the web demo in Chrome (needs Trunk and npm)
 make smoke               # check the server against the real Hacker News
 make dev-api             # terminal 1
 make dev-web             # terminal 2: live reload at http://localhost:8080
