@@ -114,9 +114,12 @@ make hooks               # install git hooks (needs pre-commit)
 
 `make help` lists every target.
 
-To release, push a new version in `Cargo.toml` to `master`. Once CI passes, it
+To release, change the version in `Cargo.toml`, run `cargo check` to update
+`Cargo.lock`, and update the changelog and the tag under
+[Use the library](#use-the-library). Push this to `master`. Once CI passes, it
 creates the tag and starts the [release workflow](.github/workflows/release.yml),
-which publishes the Docker image and a GitHub release.
+which publishes the Docker image and a GitHub release. If that fails, the next
+push to `master` tries again.
 
 ## License
 

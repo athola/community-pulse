@@ -63,19 +63,18 @@ The project is now a Rust library with a Rust server and a Leptos demo.
 - `/pulse/compare` no longer gives strong signals as the reason a topic lost
   places.
 - New versions are released. The workflow that created the tag could not start
-  the release workflow.
+  the release workflow. A release that failed is tried again on the next push.
 
 ### Removed
 - `/pulse/live`, which duplicated `/pulse/current`, and `num_stories`.
 - `snapshot_id` and `data_source` from responses.
-- PostgreSQL, its seed scripts and its backup workflow. No API code used them.
+- PostgreSQL and its seed scripts. No API code used them.
 - CORS settings. The server hosts the demo itself.
 - `PULSE_*` threshold variables. They are constants in the library.
 
 ### Security
 - Connections that send no request are closed after two minutes, and replies from
   Hacker News are limited to 16 MiB.
-- The backup workflow published database dumps as GitHub releases.
 
 ## [0.1.7] - 2025-12-24
 
