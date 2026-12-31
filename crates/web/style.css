@@ -58,6 +58,10 @@ nav { display: flex; gap: 0.5rem; }
 
 .empty { padding: 4rem 0; text-align: center; color: var(--muted); }
 
+#fallback { animation: appear 0s 8s backwards; }
+#fallback a { color: var(--accent); }
+@keyframes appear { from { visibility: hidden; } }
+
 .notice {
   display: flex;
   flex-wrap: wrap;
@@ -77,7 +81,6 @@ nav { display: flex; gap: 0.5rem; }
 }
 
 .card {
-  min-width: 0;
   padding: 1rem;
   border: 1px solid var(--border);
   border-radius: 0.75rem;
@@ -105,18 +108,14 @@ dd { font-weight: 600; }
 
 .card a span, .card a small { display: block; }
 
-.card a span {
-  overflow: hidden;
-  font-size: 0.875rem;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.card a span { font-size: 0.875rem; overflow-wrap: anywhere; }
+.card dl + .muted { margin-bottom: 0.75rem; }
 
-.graph > svg { display: block; width: 100%; max-height: 75vh; }
+.graph > svg { display: block; width: 100%; max-height: max(75vh, 27rem); }
 .graph > .card { max-width: 32rem; margin-inline: auto; }
 .hint { text-align: center; }
 
-.links line { stroke: #475569; }
+.links line { stroke: #64748b; }
 .node { fill: var(--muted); }
 .node.low { fill: var(--low); }
 .node.medium { fill: var(--medium); }
@@ -127,7 +126,8 @@ dd { font-weight: 600; }
 .node .tap { fill: transparent; }
 .node .ring { fill: none; stroke: #c084fc; stroke-width: 2; stroke-dasharray: 3 3; }
 
-.node text {
+.labels text {
+  cursor: pointer;
   fill: var(--text);
   font-size: 12px;
   font-weight: 600;

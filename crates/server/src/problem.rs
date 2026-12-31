@@ -6,9 +6,9 @@ use axum::Json;
 use axum::http::StatusCode;
 use axum::http::header::RETRY_AFTER;
 use axum::response::{IntoResponse, Response};
-use serde_json::json;
+use community_pulse_api::ErrorResponse;
 
-/// Sent as `{"detail": "..."}`.
+/// Sent as an [`ErrorResponse`].
 pub struct Problem {
     pub status: StatusCode,
     pub detail: String,
@@ -18,7 +18,9 @@ pub struct Problem {
 
 impl IntoResponse for Problem {
     fn into_response(self) -> Response {
-        let body = Json(json!({ "detail": self.detail }));
+        let body = Json(ErrorResponse {
+            detail: self.detail,
+        });
         let mut response = (self.status, body).into_response();
         if let Some(wait) = self.retry_after {
             let seconds = wait.as_secs_f64().ceil() as u64;

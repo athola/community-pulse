@@ -23,7 +23,8 @@ usually a second or two, only after a start or such a pause.
 
 A refresh that fails is repeated after 15 seconds, or later if Hacker News asks
 for that. Until one works, the last result is served with a `warning` that names
-the cause. A `warning` also appears if more than 10 of the 100 stories are missing.
+the cause. A `warning` also appears if more than 10 of the 100 stories are
+missing.
 
 ### Replies
 
@@ -42,10 +43,10 @@ All three replies have:
 - `edges`: `source`, `target` and `shared_posts`. An edge has no direction.
 - `clusters`: groups of at least three linked topics, each with `topics`.
 
-`/pulse/compare` adds `pulse_ranking` and `mention_ranking`, `rankings_differ`, and
-`differences`: topics that are at least two places apart, each with `topic`,
-`mention_rank`, `pulse_rank` and `reasons`. Reasons are `high_mention_ratio`,
-`high_centrality`, `many_authors` and `combined_signals`.
+`/pulse/compare` adds `pulse_ranking` and `mention_ranking`, `rankings_differ`,
+and `differences`: topics that are at least two places apart, each with `topic`,
+`change`, `mention_rank`, `pulse_rank` and `reasons`. Reasons are
+`high_mention_ratio`, `high_centrality`, `many_authors` and `combined_signals`.
 
 Topics are named by slug in edges, clusters, rankings and differences. A topic
 in full has:
@@ -62,9 +63,9 @@ in full has:
 | `sample_posts` | Up to three, with `id`, `title`, `url`, `score` and `comment_count` |
 
 `trend` is a topic's mentions divided by `earlier_mentions`, an earlier count: the
-latest that is at least a day old (at most two), or until then the oldest there is.
-It is 2 for a topic that had none. It is `null` until the server has an hour of
-history, and for a topic that it did not look for at that time.
+latest that is at least a day old (at most two), or until then the oldest there
+is. It is 2 for a topic that had none. It is `null` until the server has an hour
+of history, and for a topic that it did not look for at that time.
 
 ### Errors
 
@@ -93,9 +94,9 @@ A blank value counts as unset. The server does not start if `PORT`, `TOPICS_PATH
 `RATE_LIMIT`, `CLIENT_IP_HEADER` or `RUST_LOG` is not valid. The error names the
 setting. The log shows the values in use.
 
-The Docker image sets `WEB_DIR=/app/web` and `BASELINE_PATH=/tmp/baseline.json`, so
-the history goes with the container. To keep it, mount a folder that user 65532 can
-write to:
+The Docker image sets `WEB_DIR=/app/web` and `BASELINE_PATH=/tmp/baseline.json`,
+so the history goes with the container. To keep it, mount a folder that user 65532
+can write to:
 
 ```bash
 mkdir -p data && sudo chown 65532 data
@@ -139,15 +140,15 @@ Set `TOPICS_PATH` to a file such as:
 ```
 
 A topic with a built-in slug replaces the built-in one. These are `ai`, `cloud`,
-`database`, `golang`, `javascript`, `open-source`, `python`, `rust`, `security` and
-`startup`. Note that Go is `golang`. Add `"built_in": false` to use only the topics
-in the file. `otherwise` says what the word means if its neighbours do not tell:
-`topic`, `topic_if_capitalized` (the default) or `other`.
+`database`, `golang`, `javascript`, `open-source`, `python`, `rust`, `security`
+and `startup`. Note that Go is `golang`. Add `"built_in": false` to use only the
+topics in the file. `otherwise` says what the word means if its neighbours do not
+tell: `topic`, `topic_if_capitalized` (the default) or `other`.
 
 The server does not start if a topic in the file could never be found.
 
-On a phone, circles in the graph of the web demo begin to overlap at about 20 to 30
-topics.
+On a phone, circles in the graph of the web demo begin to overlap at about 20 to
+30 topics.
 
 With Docker, mount the file:
 

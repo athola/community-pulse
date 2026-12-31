@@ -14,7 +14,7 @@ console_error_panic_hook = "0.1"
 gloo-net = { version = "0.8", default-features = false, features = ["http", "json"] }
 jiff.workspace = true
 leptos = { version = "0.8", features = ["csr"] }
-web-sys = { version = "0.3", features = ["FocusOptions", "HtmlElement"] }
+web-sys = { version = "0.3", features = ["AbortSignal", "FocusOptions", "HtmlElement", "Location"] }
 
 [lints]
 workspace = true

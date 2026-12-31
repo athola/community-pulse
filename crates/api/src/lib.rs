@@ -41,3 +41,10 @@ pub struct CompareResponse {
     /// Set if the last fetch failed or missed many stories.
     pub warning: Option<String>,
 }
+
+/// Body of every reply that reports an error.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ErrorResponse {
+    /// The reason, in words for people.
+    pub detail: String,
+}

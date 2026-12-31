@@ -7,20 +7,26 @@ use community_pulse::{Edge, Topic};
 use jiff::Timestamp;
 use leptos::prelude::*;
 
-use crate::card::TopicCard;
-use crate::layout::layout;
+use crate::card::{TopicCard, linked};
+use crate::layout::{MIN_GAP, layout};
 
 const PHONE_SIZE: (f64, f64) = (360.0, 440.0);
 const WIDE_SIZE: (f64, f64) = (960.0, 540.0);
-const MARGIN: f64 = 48.0;
-/// Nodes accept taps this far from their centre, for a 44 px target on phones.
-const TAP_RADIUS: f64 = 23.0;
-/// Half the width of a wide letter at the size in `style.css`.
+/// Nodes accept taps this far from their centre. More would overlap.
+const TAP_RADIUS: f64 = MIN_GAP / 2.0;
+/// Half the average width of a letter at the size in `style.css`.
 const HALF_LETTER: f64 = 3.7;
-const HIGH_CENTRALITY: f64 = 0.5;
+/// Topics with a higher centrality get a ring.
+const RING_CENTRALITY: f64 = 0.5;
 
-const ABOVE_AVERAGE: f64 = 1.3;
-const FAR_ABOVE_AVERAGE: f64 = 1.8;
+/// Pulse scores at which the color changes.
+const MEDIUM: f64 = 0.3;
+const HIGH: f64 = 0.5;
+const HOT: f64 = 0.75;
+
+/// Mention ratios above which the shape changes.
+const DIAMOND: f64 = 1.3;
+const HEXAGON: f64 = 1.8;
 
 #[component]
 pub fn TopicGraph(
@@ -45,12 +51,16 @@ pub fn TopicGraph(
         })
         .collect();
     let topics = StoredValue::new(topics);
+    let edges = StoredValue::new(edges);
+    let linked = move |slug: &str| {
+        topics.with_value(|topics| edges.with_value(|edges| linked(slug, topics, edges)))
+    };
 
     let drawing = move || {
         let size = if phone.get() { PHONE_SIZE } else { WIDE_SIZE };
         let topics = topics.get_value();
         let pairs: Vec<_> = links.iter().map(|&(a, b, _)| (a, b)).collect();
-        let at = layout(topics.len(), &pairs, size, MARGIN);
+        let at = layout(topics.len(), &pairs, size);
 
         let lines = links
             .iter()
@@ -61,18 +71,23 @@ pub fn TopicGraph(
                         y1=at[a].1
                         x2=at[b].0
                         y2=at[b].1
-                        stroke-width=f64::from(weight.min(8)).mul_add(0.75, 0.75)
+                        stroke-width=0.75 + 0.75 * f64::from(weight.min(8))
                     />
                 }
             })
             .collect_view();
-        let nodes = topics
+        // Labels are drawn after all nodes, so that no node covers one.
+        let (nodes, labels): (Vec<_>, Vec<_>) = topics
             .into_iter()
             .zip(at)
             .map(|(topic, (x, y))| {
                 let radius = 10.0 + 14.0 * topic.pulse_score;
-                let label = topic.label.clone();
-                let label_x = label_shift(x, &label, size.0);
+                let label_x = label_shift(x, &topic.label, size.0);
+                let links: Vec<_> = linked(&topic.slug).into_iter().map(|(l, _)| l).collect();
+                let description = match &links[..] {
+                    [] => topic.label.clone(),
+                    links => format!("{}, shares posts with {}", topic.label, links.join(", ")),
+                };
                 let id = format!("topic-{}", topic.slug);
                 let slug = StoredValue::new(topic.slug);
                 let is_selected =
@@ -81,14 +96,14 @@ pub fn TopicGraph(
                     let next = (!untrack(is_selected)).then(|| slug.get_value());
                     selected.set(next);
                 };
-                view! {
+                let node = view! {
                     <g
                         id=id
                         class=format!("node {}", heat(topic.pulse_score))
                         transform=format!("translate({x:.1} {y:.1})")
                         role="button"
                         tabindex="0"
-                        aria-label=label
+                        aria-label=description
                         aria-pressed=move || is_selected().to_string()
                         on:click=move |_| toggle()
                         on:keydown=move |event| {
@@ -99,18 +114,24 @@ pub fn TopicGraph(
                         }
                     >
                         <circle class="tap" r=TAP_RADIUS.max(radius) />
-                        {(topic.centrality > HIGH_CENTRALITY)
+                        {(topic.centrality > RING_CENTRALITY)
                             .then(|| view! { <circle class="ring" r=radius + 5.0 /> })}
                         <path d=shape(topic.mention_ratio, radius) />
-                        <text x=label_x y=radius + 18.0>{topic.label}</text>
                     </g>
-                }
+                };
+                let label = view! {
+                    <text x=x + label_x y=y + radius + 18.0 on:click=move |_| toggle()>
+                        {topic.label}
+                    </text>
+                };
+                (node, label)
             })
-            .collect_view();
+            .unzip();
         view! {
             <svg viewBox=format!("0 0 {} {}", size.0, size.1) role="group" aria-label="Topic graph">
                 <g class="links">{lines}</g>
                 {nodes}
+                <g class="labels" aria-hidden="true">{labels}</g>
             </svg>
         }
     };
@@ -124,7 +145,10 @@ pub fn TopicGraph(
         <section class="graph">
             {drawing}
             {move || match selected_topic() {
-                Some(topic) => view! { <TopicCard topic since /> }.into_any(),
+                Some(topic) => {
+                    let links = linked(&topic.slug);
+                    view! { <TopicCard topic links since /> }.into_any()
+                }
                 None => {
                     view! {
                         <p class="muted hint">
@@ -147,7 +171,7 @@ fn label_shift(x: f64, label: &str, width: f64) -> f64 {
 /// Kept apart from the graph, so that a refresh does not close it.
 #[component]
 pub fn Legend() -> impl IntoView {
-    let symbol = |class: &'static str, mention_ratio: f64, text: &'static str| {
+    let symbol = |class: &'static str, mention_ratio: f64, text: String| {
         view! {
             <li>
                 <svg viewBox="-10 -10 20 20" class=format!("node {class}") aria-hidden="true">
@@ -157,18 +181,22 @@ pub fn Legend() -> impl IntoView {
             </li>
         }
     };
+    let [medium, high, hot] = [MEDIUM, HIGH, HOT].map(|score| score * 100.0);
     view! {
         <details class="legend">
             <summary>"Legend"</summary>
             <h3>"Color: pulse score"</h3>
             <ul>
-                {symbol("low", 1.0, "Below 30")} {symbol("medium", 1.0, "30 to 50")}
-                {symbol("high", 1.0, "50 to 75")} {symbol("hot", 1.0, "75 and up")}
+                {symbol("low", 1.0, format!("Below {medium}"))}
+                {symbol("medium", 1.0, format!("{medium} to {high}"))}
+                {symbol("high", 1.0, format!("{high} to {hot}"))}
+                {symbol("hot", 1.0, format!("{hot} and up"))}
             </ul>
             <h3>"Shape: mentions vs. average topic"</h3>
             <ul>
-                {symbol("plain", 1.0, "Up to 1.3x")} {symbol("plain", 1.5, "Over 1.3x")}
-                {symbol("plain", 2.0, "Over 1.8x")}
+                {symbol("plain", 1.0, format!("Up to {DIAMOND}x"))}
+                {symbol("plain", HEXAGON, format!("Over {DIAMOND}x"))}
+                {symbol("plain", HEXAGON + 1.0, format!("Over {HEXAGON}x"))}
             </ul>
             <h3>"Dashed ring"</h3>
             <p>"Well connected to other important topics"</p>
@@ -178,24 +206,23 @@ pub fn Legend() -> impl IntoView {
 
 fn heat(pulse_score: f64) -> &'static str {
     match pulse_score {
-        s if s < 0.3 => "low",
-        s if s < 0.5 => "medium",
-        s if s < 0.75 => "high",
+        ..MEDIUM => "low",
+        MEDIUM..HIGH => "medium",
+        HIGH..HOT => "high",
         _ => "hot",
     }
 }
 
 /// SVG path for a node: a circle, or a diamond or hexagon if it has many mentions.
 fn shape(mention_ratio: f64, radius: f64) -> String {
-    let sides = match mention_ratio {
-        v if v > FAR_ABOVE_AVERAGE => 6,
-        v if v > ABOVE_AVERAGE => 4,
-        _ => {
-            return format!(
-                "M{r} 0A{r} {r} 0 1 1 -{r} 0A{r} {r} 0 1 1 {r} 0Z",
-                r = radius
-            );
-        }
+    let sides = if mention_ratio > HEXAGON {
+        6
+    } else if mention_ratio > DIAMOND {
+        4
+    } else {
+        return format!(
+            "M{radius} 0A{radius} {radius} 0 1 1 -{radius} 0A{radius} {radius} 0 1 1 {radius} 0Z"
+        );
     };
     let corners: Vec<String> = (0..sides)
         .map(|i| {
@@ -212,8 +239,8 @@ mod tests {
 
     #[test]
     fn heat_follows_score_bands() {
-        let bands = [0.0, 0.3, 0.5, 0.75].map(heat);
-        assert_eq!(bands, ["low", "medium", "high", "hot"]);
+        let bands = [0.0, 0.29, 0.3, 0.49, 0.5, 0.74, 0.75, 1.0].map(heat);
+        assert_eq!(bands.join(" "), "low low medium medium high high hot hot");
     }
 
     #[test]
@@ -234,8 +261,8 @@ mod tests {
         assert_eq!(shape(1.5, 8.0).matches('L').count(), 3);
         assert_eq!(shape(2.0, 8.0).matches('L').count(), 5);
         // The legend says "over", so the limit itself does not count.
-        assert_eq!(shape(ABOVE_AVERAGE, 8.0), shape(1.0, 8.0));
-        assert_eq!(shape(FAR_ABOVE_AVERAGE, 8.0), shape(1.5, 8.0));
+        assert_eq!(shape(DIAMOND, 8.0), shape(1.0, 8.0));
+        assert_eq!(shape(HEXAGON, 8.0), shape(1.5, 8.0));
     }
 
     #[test]

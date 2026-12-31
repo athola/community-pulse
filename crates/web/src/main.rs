@@ -6,24 +6,35 @@ mod layout;
 
 use std::time::Duration;
 
-use community_pulse_api::GraphResponse;
+use community_pulse_api::{ErrorResponse, GraphResponse};
 use gloo_net::http::Request;
 use leptos::prelude::*;
 use leptos::task::spawn_local;
-use leptos::wasm_bindgen::JsCast;
-use web_sys::{FocusOptions, HtmlElement};
+use leptos::wasm_bindgen::{JsCast, JsValue};
+use web_sys::{AbortSignal, FocusOptions, HtmlElement};
 
-use card::TopicCard;
+use card::{TopicCard, linked};
 use graph::{Legend, TopicGraph};
 
 const REFRESH_EVERY: Duration = Duration::from_secs(60);
-/// Below this width the page opens on cards and draws a taller graph.
+/// A fetch from Hacker News, which a request may have to wait for, takes up to 20.
+const TIMEOUT_MS: u32 = 30_000;
+/// Below this size the page opens on cards and draws a taller graph. The height is
+/// that of a phone held sideways.
 const PHONE_WIDTH: f64 = 768.0;
+const PHONE_HEIGHT: f64 = 500.0;
 
 fn main() {
     console_error_panic_hook::set_once();
     mount_to_body(App);
+    if let Some(element) = document().get_element_by_id("fallback") {
+        element.remove();
+    }
 }
+
+/// Ids of elements that get the focus.
+const RETRY: &str = "retry";
+const TITLE: &str = "title";
 
 #[derive(Clone, Copy, PartialEq)]
 enum View {
@@ -31,28 +42,62 @@ enum View {
     Graph,
 }
 
-async fn fetch_pulse() -> Result<GraphResponse, String> {
-    let response = Request::get("/pulse/graph?min_edge_weight=1")
-        .send()
-        .await
-        .map_err(|_| "The server could not be reached.".to_string())?;
-    match response.status() {
-        200 => response
-            .json()
-            .await
-            .map_err(|_| "The server sent an unexpected reply.".into()),
-        429 => Err("Too many requests. Try again shortly.".into()),
-        503 => Err("Hacker News is unavailable right now.".into()),
-        status => Err(format!("The server returned an error ({status}).")),
+/// A message above the topics.
+#[derive(Clone, PartialEq)]
+struct Notice {
+    message: String,
+    /// Whether to offer a reload of the page in place of another try.
+    reload: bool,
+}
+
+impl From<String> for Notice {
+    fn from(message: String) -> Self {
+        Self {
+            message,
+            reload: false,
+        }
     }
 }
 
+async fn fetch_pulse() -> Result<GraphResponse, Notice> {
+    let response = Request::get("/pulse/graph?min_edge_weight=1")
+        .abort_signal(Some(&AbortSignal::timeout_with_u32(TIMEOUT_MS)))
+        .send()
+        .await
+        .map_err(|error| {
+            leptos::logging::error!("no reply: {error}");
+            Notice::from("The server could not be reached.".to_string())
+        })?;
+    if !response.ok() {
+        let status = response.status();
+        let detail = response.json::<ErrorResponse>().await.map(|e| e.detail);
+        let detail = detail.unwrap_or(format!("The server returned an error ({status})."));
+        return Err(detail.into());
+    }
+    response.json().await.map_err(|error| {
+        leptos::logging::error!("unexpected reply: {error}");
+        Notice {
+            message: "The server sent an unexpected reply. This page may be out of date.".into(),
+            reload: true,
+        }
+    })
+}
+
 fn is_phone() -> bool {
-    window()
-        .inner_width()
-        .ok()
-        .and_then(|width| width.as_f64())
-        .is_some_and(|width| width < PHONE_WIDTH)
+    let below = |size: Result<JsValue, JsValue>, limit| {
+        size.is_ok_and(|size| size.as_f64().is_some_and(|size| size < limit))
+    };
+    below(window().inner_width(), PHONE_WIDTH) || below(window().inner_height(), PHONE_HEIGHT)
+}
+
+fn focus(id: &str) {
+    if let Some(element) = document().get_element_by_id(id) {
+        let options = FocusOptions::new();
+        options.set_prevent_scroll(true);
+        // SVG elements have the same method.
+        let element: HtmlElement = element.unchecked_into();
+        _ = element.focus_with_options(&options);
+    }
 }
 
 /// Runs `update`, which redraws elements, and focuses the same one afterwards.
@@ -66,12 +111,11 @@ fn keep_focus(update: impl FnOnce()) {
         return;
     };
     request_animation_frame(move || {
-        if let Some(element) = document().get_element_by_id(&id) {
-            let options = FocusOptions::new();
-            options.set_prevent_scroll(true);
-            // SVG elements have the same method.
-            let element: HtmlElement = element.unchecked_into();
-            _ = element.focus_with_options(&options);
+        if document().get_element_by_id(&id).is_some() {
+            focus(&id);
+        } else if id == RETRY {
+            // The notice is gone, and the topics follow the title.
+            focus(TITLE);
         }
     });
 }
@@ -79,24 +123,39 @@ fn keep_focus(update: impl FnOnce()) {
 #[component]
 fn App() -> impl IntoView {
     let pulse = RwSignal::new(None::<GraphResponse>);
-    let error = RwSignal::new(None::<String>);
+    let notice = RwSignal::new(None::<Notice>);
+    let loading = RwSignal::new(false);
     let phone = RwSignal::new(is_phone());
     let view = RwSignal::new(if is_phone() { View::Cards } else { View::Graph });
 
     let selected = RwSignal::new(None::<String>);
 
+    // Requests can overlap, and a slow one must not undo a later one.
+    let sent = StoredValue::new(0_u32);
+    let shown = StoredValue::new(0_u32);
     let refresh = move || {
+        sent.update_value(|n| *n += 1);
+        let number = sent.get_value();
+        loading.set(true);
         spawn_local(async move {
-            match fetch_pulse().await {
+            let result = fetch_pulse().await;
+            if number == sent.get_value() {
+                loading.set(false);
+            }
+            if number < shown.get_value() {
+                return;
+            }
+            shown.set_value(number);
+            keep_focus(|| match result {
                 Ok(data) => {
-                    error.set(data.warning.clone());
+                    notice.set(data.warning.clone().map(Notice::from));
                     if pulse.get_untracked().as_ref() != Some(&data) {
-                        keep_focus(|| pulse.set(Some(data)));
+                        pulse.set(Some(data));
                     }
                 }
-                // Data already on screen stays there, with the error above it.
-                Err(message) => error.set(Some(message)),
-            }
+                // Data already on screen stays there, with the notice above it.
+                Err(problem) => notice.set(Some(problem)),
+            });
         });
     };
     refresh();
@@ -134,11 +193,12 @@ fn App() -> impl IntoView {
     view! {
         <header>
             <div>
-                <h1>"Community Pulse"</h1>
+                <h1 id=TITLE tabindex="-1">"Community Pulse"</h1>
                 <p class="muted">
                     {move || match pulse.get() {
                         Some(p) => {
-                            format!("Hacker News topics at {} UTC", p.captured_at.strftime("%H:%M"))
+                            let time = p.captured_at.strftime("%-d %b, %H:%M");
+                            format!("Hacker News topics, {time} UTC")
                         }
                         None => "Emerging topics on Hacker News".into(),
                     }}
@@ -148,14 +208,26 @@ fn App() -> impl IntoView {
         </header>
         <main>
             {move || {
-                error
+                notice
                     .get()
-                    .map(|message| {
+                    .map(|Notice { message, reload }| {
+                        let act = move |_| {
+                            if reload {
+                                _ = window().location().reload();
+                            } else if !loading.get_untracked() {
+                                refresh();
+                            }
+                        };
+                        let label = move || match (reload, loading.get()) {
+                            (true, _) => "Reload the page",
+                            (false, true) => "Trying…",
+                            (false, false) => "Try again",
+                        };
                         view! {
                             <div class="notice" role="alert">
                                 <span>{message}</span>
-                                <button type="button" on:click=move |_| refresh()>
-                                    "Try again"
+                                <button id=RETRY type="button" on:click=act>
+                                    {label}
                                 </button>
                             </div>
                         }
@@ -163,7 +235,7 @@ fn App() -> impl IntoView {
             }}
             {move || match pulse.get() {
                 None => {
-                    error
+                    notice
                         .get()
                         .is_none()
                         .then(|| view! { <p class="empty">"Loading topics…"</p> })
@@ -174,6 +246,10 @@ fn App() -> impl IntoView {
                         .into_any()
                 }
                 Some(p) => {
+                    let links = {
+                        let (nodes, edges) = (p.nodes.clone(), p.edges.clone());
+                        move |slug: &str| linked(slug, &nodes, &edges)
+                    };
                     match view.get() {
                         View::Cards => {
                             view! {
@@ -181,7 +257,10 @@ fn App() -> impl IntoView {
                                     {p
                                         .nodes
                                         .into_iter()
-                                        .map(|topic| view! { <TopicCard topic since=p.trend_since /> })
+                                        .map(|topic| {
+                                            let links = links(&topic.slug);
+                                            view! { <TopicCard topic links since=p.trend_since /> }
+                                        })
                                         .collect_view()}
                                 </div>
                             }

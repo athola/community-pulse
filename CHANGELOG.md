@@ -15,7 +15,10 @@ The project is now a Rust library with a Rust server and a Leptos demo.
 - `community-pulse` library crate. Its graph measures match the Python version.
   Scores differ through the changes to the mention ratio, topic matching, text
   length and centrality below.
-- The graph on phones can be used by touch or keyboard.
+- The graph on phones can be used by touch or keyboard. Each topic has a target of
+  at least 44 pixels, and names the topics it shares posts with.
+- The demo explains what went wrong, offers to try again or to reload an outdated
+  page, and says so if it cannot start.
 - Topics include `pulse_rank` and `mention_rank`.
 - `/pulse/compare` includes `captured_at` and `warning`.
 - `Topics` lets library users add topics or replace the built-in ones. `Sense`
