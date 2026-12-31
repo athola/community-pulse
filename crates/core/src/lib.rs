@@ -5,8 +5,8 @@
 //! crate does no I/O, so it runs the same on a server and in the browser.
 //!
 //! It looks for ten technology topics, such as Rust, databases and security,
-//! unless you supply your own [`Topics`]. Posts about anything else count only as
-//! authors and are otherwise ignored.
+//! unless you supply your own [`Topics`]. Posts about anything else add only to the
+//! number of authors, which lowers the author share of every topic.
 //!
 //! ```
 //! use community_pulse::{Baseline, Post, compute};
@@ -36,11 +36,11 @@ mod sense;
 mod topics;
 
 pub use model::{
-    Baseline, Cluster, Edge, Post, Pulse, RankChange, RankComparison, SamplePost, Topic,
+    Baseline, Cluster, Edge, Post, Pulse, RankChange, RankComparison, Reason, SamplePost, Topic,
 };
 pub use pulse::compare_rankings;
 pub use sense::{Otherwise, Sense};
-pub use topics::{TopicDef, Topics};
+pub use topics::{InvalidTopic, TopicDef, Topics};
 
 /// Finds the built-in topics in `posts` and ranks them by pulse score.
 ///
@@ -49,3 +49,8 @@ pub fn compute(posts: &[Post], baseline: &Baseline) -> Pulse {
     static BUILT_IN: LazyLock<Topics> = LazyLock::new(Topics::default);
     BUILT_IN.compute(posts, baseline)
 }
+
+/// Compiles and runs the examples in the README.
+#[cfg(doctest)]
+#[doc = include_str!("../../../README.md")]
+struct Readme;

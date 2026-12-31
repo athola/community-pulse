@@ -99,3 +99,121 @@ fn neighbours_decide_what_a_custom_word_means() {
     assert!(found(&swift(Otherwise::Topic), "a swift end"));
     assert!(!found(&swift(Otherwise::Other), "Swift"));
 }
+
+#[test]
+fn a_built_in_topic_can_be_extended() {
+    let topics = Topics::default();
+    let mut javascript = topics.get("javascript").unwrap().clone();
+    javascript.keywords.push("Svelte".into());
+    let topics = topics.with_topic(javascript);
+    for title in ["Svelte 9", "TypeScript 8", "Learning React"] {
+        assert_eq!(slugs(&topics, &[title]), ["javascript"], "{title}");
+    }
+    assert_eq!(
+        topics,
+        topics.clone().with_topic(topics.get("ai").unwrap().clone())
+    );
+    assert_eq!(topics.get("cobol"), None);
+    assert_eq!(topics.slugs().next(), Some("ai"));
+}
+
+#[test]
+fn apostrophes_may_be_straight_or_curly() {
+    let sense = |word: &str, before: &str| Sense {
+        word: word.into(),
+        topic_before: vec![before.into()],
+        otherwise: Otherwise::Other,
+        ..Sense::default()
+    };
+    let topics = Topics::empty()
+        .with("tls", "TLS", ["let's encrypt"])
+        .with_topic(TopicDef {
+            slug: "ratings".into(),
+            label: "Ratings".into(),
+            ambiguous: vec![
+                sense("Moody’s", "agency"),
+                sense("fitch", "S&P's"),
+                sense("fitch", "don’t"),
+            ],
+            ..TopicDef::default()
+        });
+    for title in ["Let's Encrypt", "Let’s Encrypt"] {
+        assert_eq!(slugs(&topics, &[title]), ["tls"], "{title}");
+    }
+    for title in [
+        "Agency Moody's",
+        "Agency Moody’s",
+        "Don't Fitch",
+        "don’t fitch",
+    ] {
+        assert_eq!(slugs(&topics, &[title]), ["ratings"], "{title}");
+    }
+}
+
+#[test]
+fn validation_finds_what_could_never_match() {
+    let valid = TopicDef {
+        slug: "c-2".into(),
+        label: "C".into(),
+        keywords: vec!["C++".into(), " .NET ".into(), "post*".into()],
+        ambiguous: vec![Sense {
+            word: "Moody's".into(),
+            topic_before: vec!["don’t".into(), " in ".into()],
+            ..Sense::default()
+        }],
+    };
+    assert_eq!(valid.validate(), Ok(()));
+
+    let error = |change: &dyn Fn(&mut TopicDef)| {
+        let mut topic = valid.clone();
+        change(&mut topic);
+        topic.validate().unwrap_err().to_string()
+    };
+    for slug in ["", "Rust", "rust ", "open source"] {
+        assert!(
+            error(&|t| t.slug = slug.into()).contains("slug"),
+            "{slug:?}"
+        );
+    }
+    assert!(error(&|t| t.label = " ".into()).contains("label"));
+    assert!(error(&|t| (t.keywords, t.ambiguous) = Default::default()).contains("no words"));
+    for keyword in ["", " ", "*", "**", "+", "a*b"] {
+        let message = error(&|t| t.keywords.push(keyword.into()));
+        assert!(
+            message.contains(&format!("{keyword:?} matches nothing")),
+            "{message}"
+        );
+    }
+    for word in ["", " ", "a b", "node.js", "'", "+"] {
+        let message = error(&|t| t.ambiguous[0].word = word.into());
+        assert!(
+            message.contains(&format!("{word:?} is not a single word")),
+            "{message}"
+        );
+        for list in 0..4 {
+            let message = error(&|t| {
+                let sense = &mut t.ambiguous[0];
+                let lists = [
+                    &mut sense.topic_before,
+                    &mut sense.other_before,
+                    &mut sense.other_after,
+                    &mut sense.topic_after,
+                ];
+                lists.into_iter().nth(list).unwrap().push(word.into());
+            });
+            assert!(message.contains("single word"), "{word:?} in list {list}");
+        }
+    }
+}
+
+#[test]
+fn json_may_leave_out_what_has_a_default() {
+    let post: Post =
+        serde_json::from_str(r#"{"id": "1", "title": "Rust", "author": "ada"}"#).unwrap();
+    assert_eq!((post.score, post.comment_count), (0, 0));
+    assert!(serde_json::from_str::<Post>(r#"{"id": "1", "title": "Rust"}"#).is_err());
+    let sense: Sense = serde_json::from_str(r#"{"word": "swift"}"#).unwrap();
+    assert_eq!(sense.otherwise, Otherwise::TopicIfCapitalized);
+    let missing = serde_json::from_str::<Sense>(r#"{"topic_before": ["in"]}"#).unwrap_err();
+    assert!(missing.to_string().contains("word"));
+}

@@ -8,7 +8,7 @@ use std::fs;
 use std::io;
 use std::path::PathBuf;
 
-use community_pulse::{Baseline, Topic};
+use community_pulse::Baseline;
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
@@ -67,9 +67,9 @@ impl BaselineStore {
     ///
     /// A failed write is logged, not returned: the history still works until the
     /// process restarts.
-    pub fn record(&mut self, topics: &[Topic], now: Timestamp) {
+    pub fn record(&mut self, mentions: &Baseline, now: Timestamp) {
         let recent = |s: &Snapshot| now.duration_since(s.captured_at) < SPACING;
-        if topics.is_empty() || self.snapshots.last().is_some_and(recent) {
+        if mentions.values().all(|&count| count == 0) || self.snapshots.last().is_some_and(recent) {
             return;
         }
         // Those before the current baseline will not be needed again.
@@ -78,10 +78,7 @@ impl BaselineStore {
         }
         self.snapshots.push(Snapshot {
             captured_at: now,
-            mentions: topics
-                .iter()
-                .map(|t| (t.slug.clone(), t.mention_count))
-                .collect(),
+            mentions: mentions.clone(),
         });
         if let Err(error) = self.write() {
             tracing::warn!(%error, path = ?self.path, "could not save baseline");
@@ -99,19 +96,12 @@ impl BaselineStore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use community_pulse::{Post, compute};
 
     /// In minutes.
     const DAY: i64 = 24 * 60;
 
-    fn topics(rust_mentions: u32) -> Vec<Topic> {
-        let post = Post {
-            title: "Rust news".into(),
-            ..Post::default()
-        };
-        let mut topics = compute(&[post], &Baseline::new()).topics;
-        topics[0].mention_count = rust_mentions;
-        topics
+    fn mentions(rust: u32) -> Baseline {
+        [("rust".into(), rust), ("security".into(), 0)].into()
     }
 
     fn minute(n: i64) -> Timestamp {
@@ -136,7 +126,7 @@ mod tests {
                 60..DAY => assert_eq!(age, Some(now)),
                 _ => assert!((DAY..DAY + 30).contains(&age.unwrap()), "{age:?} at {now}"),
             }
-            store.record(&topics(now as u32 + 1), minute(now));
+            store.record(&mentions(now as u32 + 1), minute(now));
             assert!(store.snapshots.len() <= 50);
         }
         // Survives a restart.
@@ -149,13 +139,13 @@ mod tests {
     fn forgets_counts_older_than_two_days() {
         let dir = tempfile::tempdir().unwrap();
         let mut store = BaselineStore::open(dir.path().join("baseline.json"));
-        store.record(&topics(3), minute(0));
+        store.record(&mentions(3), minute(0));
         assert_eq!(rust(&mut store, 2 * DAY), Some(3));
         assert_eq!(rust(&mut store, 2 * DAY + 1), None);
         // A clock that was a year ahead does not stop the recording for a year.
-        store.record(&topics(4), minute(365 * DAY));
+        store.record(&mentions(4), minute(365 * DAY));
         assert_eq!(rust(&mut store, 0), None);
-        store.record(&topics(5), minute(0));
+        store.record(&mentions(5), minute(0));
         assert_eq!(rust(&mut store, 60), Some(5));
     }
 
@@ -164,7 +154,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         // A folder in place of the file.
         let mut store = BaselineStore::open(dir.path().into());
-        store.record(&topics(3), minute(0));
+        store.record(&mentions(3), minute(0));
         assert_eq!(rust(&mut store, 60), Some(3));
     }
 
@@ -174,7 +164,7 @@ mod tests {
         let path = dir.path().join("baseline.json");
         fs::write(&path, "not json").unwrap();
         let mut store = BaselineStore::open(path);
-        store.record(&[], minute(0));
+        store.record(&mentions(0), minute(0));
         assert_eq!(rust(&mut store, 60), None);
     }
 }

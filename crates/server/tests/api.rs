@@ -263,7 +263,7 @@ async fn compare_lists_both_rankings() {
     let body: CompareResponse = app.json("/pulse/compare").await;
     assert_eq!(body.comparison.pulse_ranking, ["python", "rust", "cloud"]);
     assert_eq!(body.comparison.mention_ranking, ["python", "rust", "cloud"]);
-    assert!(!body.comparison.hypothesis_supported);
+    assert!(!body.comparison.rankings_differ);
     assert_eq!(body.warning, None);
     let current: PulseResponse = app.json("/pulse/current").await;
     assert_eq!(body.captured_at, current.captured_at);
@@ -285,7 +285,7 @@ async fn replies_keep_their_field_names() {
     let topic = &current["topics"][0];
     assert_eq!(
         names(topic),
-        "centrality label mention_count mention_rank mention_ratio pulse_rank pulse_score \
+        "centrality earlier_mentions label mention_count mention_rank mention_ratio pulse_rank pulse_score \
          sample_posts slug trend unique_authors"
     );
     assert_eq!(
@@ -299,12 +299,12 @@ async fn replies_keep_their_field_names() {
         "captured_at clusters edges nodes trend_since warning"
     );
     assert_eq!(names(&graph["edges"][0]), "shared_posts source target");
-    assert_eq!(names(&graph["clusters"][0]), "mention_ratio topics");
+    assert_eq!(names(&graph["clusters"][0]), "topics");
 
     let compare: Value = app.json("/pulse/compare").await;
     assert_eq!(
         names(&compare),
-        "captured_at differences hypothesis_supported mention_ranking pulse_ranking warning"
+        "captured_at differences mention_ranking pulse_ranking rankings_differ warning"
     );
 }
 
@@ -317,7 +317,8 @@ async fn trends_are_measured_against_the_saved_baseline() {
     let app = TestApp::start_in(dir, FakeHn::default(), Schedule::default(), 1_000).await;
     let body: PulseResponse = app.json("/pulse/current").await;
     let trends: Vec<_> = body.topics.iter().map(|t| t.trend).collect();
-    assert_eq!(trends, [Some(1.5), Some(2.0), Some(2.0)]);
+    // Nothing is known about topics that are not in the file.
+    assert_eq!(trends, [Some(1.5), None, None]);
     assert_eq!(body.trend_since, Some(since));
     let graph: GraphResponse = app.json("/pulse/graph").await;
     assert_eq!(graph.trend_since, Some(since));

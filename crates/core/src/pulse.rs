@@ -5,13 +5,13 @@ use std::collections::{HashMap, HashSet};
 
 use crate::graph::Graph;
 use crate::model::{
-    Baseline, Cluster, Edge, Post, Pulse, RankChange, RankComparison, SamplePost, Topic,
+    Baseline, Cluster, Edge, Post, Pulse, RankChange, RankComparison, Reason, SamplePost, Topic,
 };
 use crate::topics::{TopicDef, Topics};
 
 /// Mention ratio at which its share of the score is maxed out.
 const MENTION_RATIO_CAP: f64 = 3.0;
-/// Trend of a topic whose baseline had no mentions.
+/// Trend of a topic that had no mentions before.
 const EMERGING_TREND: f64 = 2.0;
 const SAMPLES_PER_TOPIC: usize = 3;
 const MIN_CLUSTER_SIZE: usize = 3;
@@ -28,11 +28,80 @@ struct Mentions<'a> {
     authors: HashSet<&'a str>,
 }
 
-pub(crate) fn compute(topics: &Topics, posts: &[Post], baseline: &Baseline) -> Pulse {
+/// Two topics, by position in the list of mentions, and how many posts they share.
+type Pair = ((usize, usize), u32);
+
+pub(crate) fn compute(topics: &Topics, posts: &[Post], earlier: &Baseline) -> Pulse {
+    let (mentions, pairs) = find_mentions(topics, posts);
+    let mut baseline: Baseline = topics.slugs().map(|slug| (slug.into(), 0)).collect();
+    for m in &mentions {
+        baseline.insert(m.topic.slug.clone(), m.posts.len() as u32);
+    }
+
+    // Topics that share no posts stay out of the graph and score 0 on it.
+    let mut graph = Graph::default();
+    let mut node_of: HashMap<usize, usize> = HashMap::new();
+    for &((a, b), _) in &pairs {
+        let [a, b] = [a, b].map(|i| *node_of.entry(i).or_insert_with(|| graph.add_node()));
+        graph.add_edge(a, b);
+    }
+    let eigenvector = graph.eigenvector();
+    let betweenness = graph.betweenness();
+    let pagerank = graph.pagerank();
+
+    let all_authors: HashSet<_> = posts.iter().map(|p| p.author.as_str()).collect();
+    let all_mentions: usize = mentions.iter().map(|m| m.posts.len()).sum();
+    let average_mentions = all_mentions as f64 / mentions.len() as f64;
+
+    let mut topics: Vec<Topic> = mentions
+        .iter()
+        .enumerate()
+        .map(|(i, m)| {
+            let on_graph = |scores: &[f64]| node_of.get(&i).map_or(0.0, |&node| scores[node]);
+            let mention_count = m.posts.len() as u32;
+            let mention_ratio = f64::from(mention_count) / average_mentions;
+            let centrality = on_graph(&eigenvector);
+            let earlier_mentions = earlier.get(&m.topic.slug).copied();
+            Topic {
+                slug: m.topic.slug.clone(),
+                label: m.topic.label.clone(),
+                pulse_score: pulse_score(
+                    mention_ratio,
+                    centrality,
+                    on_graph(&betweenness),
+                    on_graph(&pagerank),
+                    m.authors.len() as f64 / all_authors.len() as f64,
+                ),
+                mention_ratio,
+                trend: earlier_mentions.map(|earlier| trend(mention_count, earlier)),
+                earlier_mentions,
+                centrality,
+                mention_count,
+                unique_authors: m.authors.len() as u32,
+                pulse_rank: 0,
+                mention_rank: 0,
+                sample_posts: samples(&m.posts),
+            }
+        })
+        .collect();
+
+    let edges = edges(&pairs, &topics);
+    let clusters = clusters(&graph, &node_of, &topics);
+    rank(&mut topics);
+    Pulse {
+        topics,
+        edges,
+        clusters,
+        baseline,
+    }
+}
+
+/// The topics found, and the pairs that share posts, both in first-seen order.
+fn find_mentions<'a>(topics: &'a Topics, posts: &'a [Post]) -> (Vec<Mentions<'a>>, Vec<Pair>) {
     let mut mentions: Vec<Mentions> = Vec::new();
     let mut index: HashMap<&str, usize> = HashMap::new();
-    // Pairs of topics sharing a post, in first-seen order.
-    let mut pairs: Vec<((usize, usize), u32)> = Vec::new();
+    let mut pairs: Vec<Pair> = Vec::new();
+    let mut pair_index: HashMap<(usize, usize), usize> = HashMap::new();
 
     for post in posts {
         let mut in_post = Vec::new();
@@ -52,74 +121,34 @@ pub(crate) fn compute(topics: &Topics, posts: &[Post], baseline: &Baseline) -> P
         for (n, &a) in in_post.iter().enumerate() {
             for &b in &in_post[n + 1..] {
                 let pair = (a.min(b), a.max(b));
-                match pairs.iter_mut().find(|(p, _)| *p == pair) {
-                    Some((_, shared)) => *shared += 1,
-                    None => pairs.push((pair, 1)),
-                }
+                let i = *pair_index.entry(pair).or_insert_with(|| {
+                    pairs.push((pair, 0));
+                    pairs.len() - 1
+                });
+                pairs[i].1 += 1;
             }
         }
     }
+    (mentions, pairs)
+}
 
-    // Topics that share no posts stay out of the graph and score 0 on it.
-    let mut graph = Graph::default();
-    let mut node_of: HashMap<usize, usize> = HashMap::new();
-    for &((a, b), _) in &pairs {
-        let [a, b] = [a, b].map(|i| *node_of.entry(i).or_insert_with(|| graph.add_node()));
-        graph.add_edge(a, b);
-    }
-    let eigenvector = graph.eigenvector();
-    let betweenness = graph.betweenness();
-    let pagerank = graph.pagerank();
-
-    let max_authors = posts
-        .iter()
-        .map(|p| p.author.as_str())
-        .collect::<HashSet<_>>()
-        .len();
-    let all_mentions: usize = mentions.iter().map(|m| m.posts.len()).sum();
-    let average_mentions = all_mentions as f64 / mentions.len() as f64;
-
-    let mut topics: Vec<Topic> = mentions
-        .iter()
-        .enumerate()
-        .map(|(i, m)| {
-            let on_graph = |scores: &[f64]| node_of.get(&i).map_or(0.0, |&node| scores[node]);
-            let mention_count = m.posts.len() as u32;
-            let mention_ratio = f64::from(mention_count) / average_mentions;
-            let centrality = on_graph(&eigenvector);
-            let mut by_score = m.posts.clone();
-            by_score.sort_by_key(|p| Reverse(p.score));
-            Topic {
-                slug: m.topic.slug.clone(),
-                label: m.topic.label.clone(),
-                pulse_score: pulse_score(
-                    mention_ratio,
-                    centrality,
-                    on_graph(&betweenness),
-                    on_graph(&pagerank),
-                    m.authors.len() as f64 / max_authors as f64,
-                ),
-                mention_ratio,
-                // A baseline lists only the topics it saw, so a missing one had 0.
-                trend: (!baseline.is_empty()).then(|| {
-                    let previous = baseline.get(&m.topic.slug).copied().unwrap_or(0);
-                    trend(mention_count, previous)
-                }),
-                centrality,
-                mention_count,
-                unique_authors: m.authors.len() as u32,
-                pulse_rank: 0,
-                mention_rank: 0,
-                sample_posts: by_score
-                    .into_iter()
-                    .take(SAMPLES_PER_TOPIC)
-                    .map(SamplePost::from)
-                    .collect(),
-            }
+fn samples(posts: &[&Post]) -> Vec<SamplePost> {
+    let mut by_score = posts.to_vec();
+    by_score.sort_by_key(|p| Reverse(p.score));
+    by_score
+        .into_iter()
+        .take(SAMPLES_PER_TOPIC)
+        .map(|post| SamplePost {
+            id: post.id.clone(),
+            title: post.title.clone(),
+            url: post.url.clone(),
+            score: post.score,
+            comment_count: post.comment_count,
         })
-        .collect();
+        .collect()
+}
 
-    let clusters = clusters(&graph, &node_of, &topics);
+fn edges(pairs: &[Pair], topics: &[Topic]) -> Vec<Edge> {
     let mut edges: Vec<Edge> = pairs
         .iter()
         .map(|&((a, b), shared_posts)| {
@@ -132,21 +161,20 @@ pub(crate) fn compute(topics: &Topics, posts: &[Post], baseline: &Baseline) -> P
         })
         .collect();
     edges.sort_by_key(|e| Reverse(e.shared_posts));
+    edges
+}
 
-    let mut by_mentions: Vec<usize> = (0..topics.len()).collect();
-    by_mentions.sort_by_key(|&i| Reverse(topics[i].mention_count));
-    for (i, rank) in by_mentions.into_iter().zip(1..) {
-        topics[i].mention_rank = rank;
-    }
+/// Sorts by pulse score and sets both ranks.
+fn rank(topics: &mut [Topic]) {
     topics.sort_by(|a, b| b.pulse_score.total_cmp(&a.pulse_score));
     for (topic, rank) in topics.iter_mut().zip(1..) {
         topic.pulse_rank = rank;
     }
-
-    Pulse {
-        topics,
-        edges,
-        clusters,
+    // After the sort above, so that equal counts do not make the rankings differ.
+    let mut by_mentions: Vec<&mut Topic> = topics.iter_mut().collect();
+    by_mentions.sort_by_key(|t| Reverse(t.mention_count));
+    for (topic, rank) in by_mentions.into_iter().zip(1..) {
+        topic.mention_rank = rank;
     }
 }
 
@@ -171,11 +199,11 @@ fn pulse_score(
     (score * 1e4).round() / 1e4
 }
 
-fn trend(current: u32, previous: u32) -> f64 {
-    if previous == 0 {
+fn trend(current: u32, earlier: u32) -> f64 {
+    if earlier == 0 {
         EMERGING_TREND
     } else {
-        f64::from(current) / f64::from(previous)
+        f64::from(current) / f64::from(earlier)
     }
 }
 
@@ -185,21 +213,15 @@ fn clusters(graph: &Graph, node_of: &HashMap<usize, usize>, topics: &[Topic]) ->
         .components()
         .into_iter()
         .filter(|nodes| nodes.len() >= MIN_CLUSTER_SIZE)
-        .map(|nodes| {
-            let members = nodes.iter().map(|n| topic_of[n]);
-            Cluster {
-                mention_ratio: members.clone().map(|t| t.mention_ratio).sum::<f64>()
-                    / nodes.len() as f64,
-                topics: members.map(|t| t.slug.clone()).collect(),
-            }
+        .map(|nodes| Cluster {
+            topics: nodes.iter().map(|n| topic_of[n].slug.clone()).collect(),
         })
         .collect()
 }
 
 /// Compares the pulse ranking with ranking by mentions alone.
 ///
-/// This tests the project's hypothesis: if the two always agree, the graph and
-/// diversity signals add nothing.
+/// If the two always agree, the graph and diversity signals add nothing.
 pub fn compare_rankings(topics: &[Topic]) -> RankComparison {
     let ranking = |rank: fn(&Topic) -> u32| {
         let mut sorted: Vec<&Topic> = topics.iter().collect();
@@ -213,7 +235,7 @@ pub fn compare_rankings(topics: &[Topic]) -> RankComparison {
     let mention_ranking = ranking(|t| t.mention_rank);
     RankComparison {
         differences: topics.iter().filter_map(rank_change).collect(),
-        hypothesis_supported: pulse_ranking != mention_ranking,
+        rankings_differ: pulse_ranking != mention_ranking,
         pulse_ranking,
         mention_ranking,
     }
@@ -228,16 +250,16 @@ fn rank_change(topic: &Topic) -> Option<RankChange> {
     // Strong signals explain a gain. They never explain a loss.
     let gained = change > 0;
     if gained && topic.mention_ratio > HIGH_MENTION_RATIO {
-        reasons.push(format!("high mention ratio ({:.1}x)", topic.mention_ratio));
+        reasons.push(Reason::HighMentionRatio);
     }
     if gained && topic.centrality > HIGH_CENTRALITY {
-        reasons.push(format!("high centrality ({:.2})", topic.centrality));
+        reasons.push(Reason::HighCentrality);
     }
     if gained && topic.unique_authors > MANY_AUTHORS {
-        reasons.push(format!("diverse authors ({})", topic.unique_authors));
+        reasons.push(Reason::ManyAuthors);
     }
     if reasons.is_empty() {
-        reasons.push("combined signal effect".into());
+        reasons.push(Reason::CombinedSignals);
     }
     Some(RankChange {
         topic: topic.slug.clone(),
@@ -293,8 +315,19 @@ mod tests {
     }
 
     #[test]
+    fn scores_have_four_decimals() {
+        // 0.25 / 3 = 0.08333... and 0.25 * 2 / 3 = 0.16666...
+        assert_eq!(pulse_score(1.0, 0.0, 0.0, 0.0, 0.0), 0.0833);
+        assert_eq!(pulse_score(2.0, 0.0, 0.0, 0.0, 0.0), 0.1667);
+    }
+
+    #[test]
     fn no_posts_give_an_empty_pulse() {
-        assert_eq!(compute(&[], &Baseline::new()), Pulse::default());
+        let pulse = compute(&[], &Baseline::new());
+        assert!(pulse.topics.is_empty() && pulse.edges.is_empty() && pulse.clusters.is_empty());
+        // Nobody mentioned them, which is worth knowing next time.
+        assert_eq!(pulse.baseline.len(), 10);
+        assert!(pulse.baseline.values().all(|&count| count == 0));
     }
 
     #[test]
@@ -315,14 +348,81 @@ mod tests {
     }
 
     #[test]
-    fn a_topic_missing_from_the_baseline_is_emerging() {
+    fn trends_need_an_earlier_count() {
         let trend = |baseline: &Baseline| {
-            compute(&posts(&["Rust news", "Rust again"]), baseline).topics[0].trend
+            let topic = compute(&posts(&["Rust news", "Rust again"]), baseline).topics[0].clone();
+            (topic.earlier_mentions, topic.trend)
         };
-        assert_eq!(trend(&Baseline::new()), None);
-        assert_eq!(trend(&Baseline::from([("python".into(), 4)])), Some(2.0));
-        assert_eq!(trend(&Baseline::from([("rust".into(), 0)])), Some(2.0));
-        assert_eq!(trend(&Baseline::from([("rust".into(), 4)])), Some(0.5));
+        // Not looked for before, so nothing is known.
+        assert_eq!(trend(&Baseline::new()), (None, None));
+        assert_eq!(trend(&Baseline::from([("python".into(), 4)])), (None, None));
+        let rust = |count| trend(&Baseline::from([("rust".into(), count)]));
+        assert_eq!(rust(0), (Some(0), Some(2.0)));
+        assert_eq!(rust(4), (Some(4), Some(0.5)));
+    }
+
+    #[test]
+    fn the_next_baseline_lists_every_topic() {
+        let first = compute(&posts(&["Rust news", "Rust again"]), &Baseline::new());
+        assert_eq!((first.baseline["rust"], first.baseline["python"]), (2, 0));
+        let second = compute(&posts(&["Rust and Python"]), &first.baseline);
+        let trends: Baseline = second
+            .topics
+            .iter()
+            .map(|t| (t.slug.clone(), (t.trend.unwrap() * 10.0) as u32))
+            .collect();
+        assert_eq!((trends["rust"], trends["python"]), (5, 20));
+    }
+
+    #[test]
+    fn equal_counts_do_not_make_the_rankings_differ() {
+        // In any order: Python and Security come first here, but score less.
+        let mut posts = posts(&["Python tips", "Security news", "Rust and Postgres"]);
+        for _ in 0..3 {
+            posts.rotate_left(1);
+            let comparison = compare_rankings(&compute(&posts, &Baseline::new()).topics);
+            assert!(!comparison.rankings_differ, "{comparison:?}");
+            assert_eq!(comparison.pulse_ranking, comparison.mention_ranking);
+        }
+    }
+
+    #[test]
+    fn equal_scores_keep_the_order_of_appearance() {
+        let slugs = |titles: &[&str]| {
+            let topics = compute(&posts(titles), &Baseline::new()).topics;
+            topics.into_iter().map(|t| t.slug).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            slugs(&["Python", "Security", "Rust"]),
+            ["python", "security", "rust"]
+        );
+        assert_eq!(
+            slugs(&["Rust", "Security", "Python"]),
+            ["rust", "security", "python"]
+        );
+    }
+
+    #[test]
+    fn samples_are_the_best_posts_in_full() {
+        let mut posts = posts(&["Rust 0", "Rust 1", "Rust 2", "Rust 3"]);
+        for (post, score) in posts.iter_mut().zip([5, 9, 7, 6]) {
+            post.score = score;
+            post.url = format!("https://example.com/{}", post.id);
+            post.comment_count = 40 + score as u32;
+        }
+        let samples = &compute(&posts, &Baseline::new()).topics[0].sample_posts;
+        assert_eq!(
+            samples.iter().map(|p| p.score).collect::<Vec<_>>(),
+            [9, 7, 6]
+        );
+        let best = SamplePost {
+            id: "1".into(),
+            title: "Rust 1".into(),
+            url: "https://example.com/1".into(),
+            score: 9,
+            comment_count: 49,
+        };
+        assert_eq!(samples[0], best);
     }
 
     #[test]
@@ -345,9 +445,10 @@ mod tests {
                 .unwrap()
                 .centrality
         };
-        assert!((centrality("python") - 0.6015).abs() < 1e-3);
-        assert!((centrality("rust") - 0.3717).abs() < 1e-3);
-        assert!(centrality("open-source") < 1e-3);
+        // Of a chain of 4. The smaller group fades to nothing.
+        assert!((centrality("python") - 0.601_501).abs() < 1e-5);
+        assert!((centrality("rust") - 0.371_748).abs() < 1e-5);
+        assert!(centrality("open-source") < 1e-4);
     }
 
     #[test]
@@ -357,16 +458,6 @@ mod tests {
         let pulse = compute(&posts(&titles), &Baseline::new());
         let ratios: Vec<_> = pulse.topics.iter().map(|t| t.mention_ratio).collect();
         assert_eq!(ratios, [1.5, 0.5]);
-    }
-
-    #[test]
-    fn cluster_mention_ratio_is_the_mean_of_its_topics() {
-        let pulse = compute(
-            &posts(&["Rust and Python", "Python on Kubernetes", "Python"]),
-            &Baseline::new(),
-        );
-        // Every topic is a member, so the mean is 1 by definition.
-        assert!((pulse.clusters[0].mention_ratio - 1.0).abs() < 1e-9);
     }
 
     #[test]
@@ -384,68 +475,70 @@ mod tests {
         assert_eq!(pulse.edges[1].shared_posts, 1);
     }
 
-    #[test]
-    fn comparison_explains_large_rank_changes() {
-        let topic = |slug: &str, pulse_rank, mention_rank, centrality| Topic {
+    fn topic(slug: &str, pulse_rank: u32, mention_rank: u32) -> Topic {
+        Topic {
             slug: slug.into(),
-            label: slug.into(),
+            label: slug.to_uppercase(),
             pulse_score: 0.5,
             mention_ratio: 1.0,
             trend: None,
-            centrality,
+            earlier_mentions: None,
+            centrality: 0.0,
             mention_count: 1,
             unique_authors: 1,
             pulse_rank,
             mention_rank,
             sample_posts: vec![],
-        };
-        let comparison = compare_rankings(&[
-            topic("a", 1, 3, 0.7),
-            topic("b", 2, 2, 0.0),
-            topic("c", 3, 1, 0.0),
-        ]);
-        assert!(comparison.hypothesis_supported);
-        assert_eq!(comparison.pulse_ranking, ["a", "b", "c"]);
-        assert_eq!(comparison.mention_ranking, ["c", "b", "a"]);
-        assert_eq!(comparison.differences.len(), 2);
-        assert_eq!(comparison.differences[0].change, 2);
-        assert_eq!(
-            comparison.differences[0].reasons,
-            ["high centrality (0.70)"]
-        );
-        assert_eq!(comparison.differences[1].change, -2);
-        assert_eq!(
-            comparison.differences[1].reasons,
-            ["combined signal effect"]
-        );
+        }
+    }
 
-        // All strengths are given, each only above its threshold.
-        let mut strong = topic("a", 1, 3, 0.7);
-        strong.mention_ratio = 2.5;
-        strong.unique_authors = MANY_AUTHORS + 1;
-        let mut at_threshold = topic("b", 1, 3, HIGH_CENTRALITY);
-        at_threshold.mention_ratio = HIGH_MENTION_RATIO;
-        at_threshold.unique_authors = MANY_AUTHORS;
-        let comparison = compare_rankings(&[strong, at_threshold]);
+    #[test]
+    fn comparison_lists_changes_of_two_places_or_more() {
+        let topics = [
+            topic("a", 1, 3),
+            topic("b", 2, 1),
+            topic("c", 3, 5),
+            topic("d", 5, 3),
+        ];
+        let comparison = compare_rankings(&topics);
+        assert!(comparison.rankings_differ);
+        assert_eq!(comparison.pulse_ranking, ["a", "b", "c", "d"]);
+        assert_eq!(comparison.mention_ranking, ["b", "a", "d", "c"]);
+        let changes: Vec<_> = comparison
+            .differences
+            .iter()
+            .map(|d| (d.topic.as_str(), d.pulse_rank, d.mention_rank, d.change))
+            .collect();
+        assert_eq!(changes, [("a", 1, 3, 2), ("c", 3, 5, 2), ("d", 5, 3, -2)]);
+
+        // One place is a difference, but not one worth listing.
+        let close = compare_rankings(&[topic("a", 1, 2), topic("b", 2, 1)]);
+        assert!(close.rankings_differ && close.differences.is_empty());
+        let same = compare_rankings(&[topic("a", 1, 1)]);
+        assert!(!same.rankings_differ && same.differences.is_empty());
+    }
+
+    #[test]
+    fn comparison_gives_every_strength_as_a_reason() {
+        let with = |mention_ratio, centrality, unique_authors, pulse_rank, mention_rank| {
+            let topic = Topic {
+                mention_ratio,
+                centrality,
+                unique_authors,
+                ..topic("a", pulse_rank, mention_rank)
+            };
+            compare_rankings(&[topic]).differences.remove(0).reasons
+        };
         assert_eq!(
-            comparison.differences[0].reasons,
+            with(1.6, 0.31, 6, 1, 3),
             [
-                "high mention ratio (2.5x)".to_string(),
-                "high centrality (0.70)".to_string(),
-                format!("diverse authors ({})", MANY_AUTHORS + 1),
+                Reason::HighMentionRatio,
+                Reason::HighCentrality,
+                Reason::ManyAuthors
             ]
         );
-        assert_eq!(
-            comparison.differences[1].reasons,
-            ["combined signal effect"]
-        );
-
-        // A strength must not be given as the reason for losing places.
-        let loser = compare_rankings(&[topic("a", 3, 1, 0.7)]);
-        assert_eq!(loser.differences[0].reasons, ["combined signal effect"]);
-
-        let same = compare_rankings(&[topic("a", 1, 1, 0.0)]);
-        assert!(!same.hypothesis_supported);
-        assert!(same.differences.is_empty());
+        // Each only above its limit, and never for losing places.
+        assert_eq!(with(1.5, 0.3, 5, 1, 3), [Reason::CombinedSignals]);
+        assert_eq!(with(1.6, 0.31, 6, 3, 1), [Reason::CombinedSignals]);
     }
 }

@@ -334,8 +334,7 @@
     ["Cargo Cult AI", false],
     ["Study finds that once people use cargo bikes, they like their cars much less", false],
     ["The Return of Sail Power: Cargo Ships Are Turning Back to the Wind", false],
-    ["I made Rust’s cargo copy but for CPP", true],
-    ["Cargo Cult AI", false]
+    ["I made Rust’s cargo copy but for CPP", true]
   ],
   "react": [
     ["Enhancing the New York Times Web Performance with React 18", true],

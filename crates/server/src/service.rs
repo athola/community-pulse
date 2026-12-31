@@ -177,7 +177,7 @@ async fn refresh(
         let earlier = baseline.baseline(captured_at).cloned();
         let trend_since = earlier.as_ref().map(|s| s.captured_at);
         let pulse = topics.compute(&posts, &earlier.map(|s| s.mentions).unwrap_or_default());
-        baseline.record(&pulse.topics, captured_at);
+        baseline.record(&pulse.baseline, captured_at);
         tracing::info!(
             posts = posts.len(),
             topics = pulse.topics.len(),

@@ -5,7 +5,8 @@
 
 use std::collections::VecDeque;
 
-/// Two groups of similar size need a few hundred iterations.
+/// Separate groups of almost equal weight need a few hundred iterations: the
+/// closer the two largest eigenvalues, the slower.
 const MAX_ITERATIONS: usize = 1000;
 const TOLERANCE: f64 = 1e-6;
 const DAMPING: f64 = 0.85;
@@ -79,8 +80,8 @@ impl Graph {
 
     /// Eigenvector centrality with unit L2 norm.
     ///
-    /// Iterates on A + I. Plain A oscillates forever on bipartite graphs such
-    /// as a star.
+    /// Iterates on A + I. Plain A oscillates forever on many bipartite graphs,
+    /// such as a star.
     pub fn eigenvector(&self) -> Vec<f64> {
         let n = self.len();
         let mut x = vec![1.0; n];

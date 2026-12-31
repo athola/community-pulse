@@ -21,9 +21,6 @@ paste = { path = "crates/paste" }
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
-[workspace.lints.clippy]
-all = "warn"
-
 [profile.wasm-release]
 inherits = "release"
 opt-level = "z"

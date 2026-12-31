@@ -13,14 +13,14 @@ The project is now a Rust library with a Rust server and a Leptos demo.
 
 ### Added
 - `community-pulse` library crate. Its graph measures match the Python version.
-  Scores differ through the mention ratio and topic matching changes below.
-- Graph view on phones, by touch or keyboard.
-- `clusters` in `/pulse/graph` are now connected groups of topics. They used to
-  be the top three topics.
+  Scores differ through the changes to the mention ratio, topic matching, text
+  length and centrality below.
+- The graph on phones can be used by touch or keyboard.
 - Topics include `pulse_rank` and `mention_rank`.
 - `/pulse/compare` includes `captured_at` and `warning`.
 - `Topics` lets library users add topics or replace the built-in ones. `Sense`
-  describes words that have other meanings.
+  describes words that have other meanings. `Pulse::baseline` holds the counts to
+  pass to a later call.
 - `TOPICS_PATH` names a file with more topics for the server.
 - `trend_since` in `/pulse/current` and `/pulse/graph` tells which time trends
   are measured from.
@@ -31,15 +31,18 @@ The project is now a Rust library with a Rust server and a Leptos demo.
   after 10 minutes without visitors.
 - A refresh takes 2 requests, not 101: stories come from the Hacker News search
   API in one batch.
-- `velocity` is now `mention_ratio`, `temporal_velocity` is `trend`, and a
-  cluster's `collective_velocity` is `mention_ratio`.
+- `velocity` is now `mention_ratio`, and `temporal_velocity` is `trend`.
+- `clusters` in `/pulse/graph` are connected groups of at least three topics, and
+  have only `topics`, a list of slugs. They were the top three topics, with `id`,
+  `topic_ids`, `collective_velocity` and `size`.
+- In `/pulse/compare`, `hypothesis_supported` is now `rankings_differ`. `reasons`
+  holds fixed values such as `high_centrality` in place of English text.
 - `mention_ratio` compares a topic with the average topic. It was divided by posts
   per topic, so posts about no known topic lowered it.
-- `trend` is 2 for a topic that the baseline does not mention. It was
-  empty before.
-- Trends compare with counts from up to a day ago, and are empty until there is an
-  hour of history. They used to start again each time the single baseline was
-  replaced.
+- `trend` is 2 for a topic that had no mentions earlier. It was empty before.
+  `earlier_mentions` tells it from a topic that doubled.
+- Trends compare with counts that are about a day old, and are empty until there
+  is an hour of history. They compared with the newest of 24 hourly snapshots.
 - Render deploys only after CI has passed.
 - Topics are identified by `slug`. `id` is gone, and edges refer to slugs.
 - Edges have `shared_posts` only; `weight` was the same number.
@@ -53,13 +56,16 @@ The project is now a Rust library with a Rust server and a Leptos demo.
 - Topic keywords match whole words, anywhere in a post. "trust" no longer counts
   as Rust, or "lawsuit" as AWS.
 - The words beside "Go", "Rust", "Cargo", "React" and "Angular" decide whether
-  they mean the technology, so "Pokémon Go" and "cargo ship" are ignored.
+  they mean the technology, so "Pokémon Go" and "cargo ship" are ignored. The
+  same goes for "security", "founder" and "funding".
 - The rate limit is 120 requests per client in any minute on `/pulse` endpoints,
   set with `RATE_LIMIT`. Behind a proxy, set `CLIENT_IP_HEADER`.
 
 ### Fixed
 - Centrality was 0 for every topic when the graph had several groups of similar
-  size.
+  strength.
+- Topics with equal counts no longer differ between the rankings in
+  `/pulse/compare`.
 - `/pulse/compare` no longer gives strong signals as the reason a topic lost
   places.
 - New versions are released. The workflow that created the tag could not start

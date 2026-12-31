@@ -1,5 +1,9 @@
 //! Holds the Rust port to output recorded from the original Python service.
 //!
+//! `python_parity.json` was made by running the analysis of version 0.1.7 on
+//! invented posts, before that code was removed. It cannot be made again without
+//! it, so change this test and not the file.
+//!
 //! The mention ratio, which Python called velocity, differs on purpose. Python
 //! divided mentions by posts per topic, so posts about no topic lowered it.
 
@@ -9,6 +13,7 @@ use community_pulse::{Baseline, Post, compute};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Case {
     posts: Vec<Post>,
     previous: Baseline,
@@ -17,6 +22,7 @@ struct Case {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ExpectedTopic {
     slug: String,
     label: String,
@@ -26,11 +32,13 @@ struct ExpectedTopic {
     centrality: f64,
     mention_count: u32,
     unique_authors: u32,
+    pulse_rank: u32,
     mention_rank: u32,
     samples: Vec<String>,
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ExpectedEdge {
     a: String,
     b: String,
@@ -70,16 +78,17 @@ fn matches_python_reference() {
                 got.centrality,
                 want.centrality
             );
-            // Python left this empty for topics missing from the baseline.
-            let emerging = (!case.previous.is_empty()).then_some(2.0);
-            assert_eq!(
-                got.trend,
-                want.temporal_velocity.or(emerging),
-                "{at}: trend"
-            );
+            assert_eq!(got.trend, want.temporal_velocity, "{at}: trend");
             assert_eq!(got.mention_count, want.mention_count, "{at}: mentions");
             assert_eq!(got.unique_authors, want.unique_authors, "{at}: authors");
-            assert_eq!(got.mention_rank, want.mention_rank, "{at}: mention rank");
+            // Python ranked equal counts and scores in order of appearance.
+            let ties = |same: fn(&ExpectedTopic, &ExpectedTopic) -> bool| {
+                case.topics.iter().filter(|other| same(other, want)).count() > 1
+            };
+            if !ties(|a, b| a.mention_count == b.mention_count) {
+                assert_eq!(got.mention_rank, want.mention_rank, "{at}: mention rank");
+            }
+            assert_eq!(got.pulse_rank, want.pulse_rank, "{at}: pulse rank");
             let samples: Vec<_> = got.sample_posts.iter().map(|p| p.id.clone()).collect();
             assert_eq!(samples, want.samples, "{at}: samples");
         }

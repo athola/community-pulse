@@ -2,7 +2,9 @@
 
 use crate::model::{Baseline, Post, Pulse};
 use crate::pulse;
-use crate::sense::{Otherwise, Sense};
+use crate::sense::{self, Otherwise, Sense};
+
+use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
@@ -22,12 +24,65 @@ pub struct TopicDef {
     pub label: String,
     /// Words or phrases that always name the topic, matched whole and in any
     /// case. One that ends in `*` also matches longer words: `postgres*` finds
-    /// "PostgreSQL". Blank ones are ignored.
+    /// "PostgreSQL". Those without a letter or digit are ignored.
     #[serde(default)]
     pub keywords: Vec<String>,
     /// Words that name the topic only in some contexts.
     #[serde(default)]
     pub ambiguous: Vec<Sense>,
+}
+
+impl TopicDef {
+    /// Checks for mistakes that would keep the topic, or one of its words, from
+    /// ever being found. [`Topics::with_topic`] ignores such words.
+    ///
+    /// The slug must be of lowercase letters, digits and hyphens, so that "Rust"
+    /// does not become a second topic beside "rust".
+    pub fn validate(&self) -> Result<(), InvalidTopic> {
+        let wrong = |problem: String| Err(InvalidTopic(problem));
+        let slug = &self.slug;
+        let in_slug =
+            |c: char| c == '-' || c.is_numeric() || (c.is_alphabetic() && !c.is_uppercase());
+        if slug.is_empty() || !slug.chars().all(in_slug) {
+            return wrong(format!(
+                "slug {slug:?} is not of lowercase letters, digits and hyphens"
+            ));
+        }
+        if self.label.trim().is_empty() {
+            return wrong(format!("topic {slug:?} has no label"));
+        }
+        if self.keywords.is_empty() && self.ambiguous.is_empty() {
+            return wrong(format!("topic {slug:?} has no words to look for"));
+        }
+        if let Some(keyword) = self.keywords.iter().find(|k| !is_keyword(k)) {
+            return wrong(format!(
+                "topic {slug:?}: keyword {keyword:?} matches nothing"
+            ));
+        }
+        let mut words = self.ambiguous.iter().flat_map(Sense::words);
+        if let Some(word) = words.find(|w| !sense::is_word(w)) {
+            return wrong(format!("topic {slug:?}: {word:?} is not a single word"));
+        }
+        Ok(())
+    }
+}
+
+/// What is wrong with a [`TopicDef`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InvalidTopic(String);
+
+impl fmt::Display for InvalidTopic {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for InvalidTopic {}
+
+fn is_keyword(keyword: &str) -> bool {
+    let word = keyword.trim();
+    let word = word.strip_suffix('*').unwrap_or(word);
+    word.contains(char::is_alphanumeric) && !word.contains('*')
 }
 
 /// The topics to look for in posts.
@@ -51,7 +106,7 @@ pub struct Topics(Vec<TopicDef>);
 
 impl Default for Topics {
     fn default() -> Self {
-        Self(built_in())
+        built_in().into_iter().fold(Self::empty(), Self::with_topic)
     }
 }
 
@@ -59,6 +114,25 @@ impl Topics {
     /// A set without the built-in topics.
     pub fn empty() -> Self {
         Self(Vec::new())
+    }
+
+    /// The topic with this slug. Change a copy to extend a built-in topic:
+    ///
+    /// ```
+    /// use community_pulse::Topics;
+    ///
+    /// let topics = Topics::default();
+    /// let mut javascript = topics.get("javascript").unwrap().clone();
+    /// javascript.keywords.push("svelte".into());
+    /// let topics = topics.with_topic(javascript);
+    /// ```
+    pub fn get(&self, slug: &str) -> Option<&TopicDef> {
+        self.0.iter().find(|topic| topic.slug == slug)
+    }
+
+    /// Slugs in the order in which the topics were added.
+    pub fn slugs(&self) -> impl Iterator<Item = &str> {
+        self.0.iter().map(|topic| topic.slug.as_str())
     }
 
     /// Adds a topic with keywords alone, or replaces the one with this `slug`.
@@ -76,11 +150,13 @@ impl Topics {
             slug: slug.into(),
             label: label.into(),
             keywords: keywords.into_iter().map(Into::into).collect(),
-            ambiguous: Vec::new(),
+            ..TopicDef::default()
         })
     }
 
     /// Adds a topic, or replaces the one with the same slug.
+    ///
+    /// Words that cannot match are ignored. [`TopicDef::validate`] reports them.
     ///
     /// ```
     /// use community_pulse::{Sense, TopicDef, Topics};
@@ -95,14 +171,15 @@ impl Topics {
     ///         other_before: vec!["taylor".into()],
     ///         ..Sense::default()
     ///     }],
+    ///     ..TopicDef::default()
     /// });
     /// ```
     #[must_use]
     pub fn with_topic(mut self, mut topic: TopicDef) -> Self {
         for keyword in &mut topic.keywords {
-            *keyword = keyword.trim().to_lowercase();
+            *keyword = sense::normalize(keyword.trim());
         }
-        topic.keywords.retain(|k| !matches!(k.as_str(), "" | "*"));
+        topic.keywords.retain(|keyword| is_keyword(keyword));
         topic.ambiguous.iter_mut().for_each(Sense::normalize);
         topic.ambiguous.retain(|sense| !sense.word.is_empty());
         match self.0.iter_mut().find(|t| t.slug == topic.slug) {
@@ -126,12 +203,12 @@ impl Topics {
             truncate(title, MAX_TITLE_CHARS),
             truncate(content, MAX_CONTENT_CHARS)
         );
-        let lowercase = text.to_lowercase();
+        let normalized = sense::normalize(&text);
         self.0.iter().filter(move |topic| {
-            topic.keywords.iter().any(|k| mentions(&lowercase, k))
+            topic.keywords.iter().any(|k| mentions(&normalized, k))
                 || topic.ambiguous.iter().any(|sense| {
                     // The first check is cheap and rules out most posts.
-                    mentions(&lowercase, &sense.word) && sense.found_in(&text)
+                    mentions(&normalized, &sense.word) && sense.found_in(&text)
                 })
         })
     }
@@ -140,77 +217,23 @@ impl Topics {
 fn go() -> Vec<Sense> {
     vec![Sense {
         word: "go".into(),
-        topic_before: words(&["in", "from", "using", "for", "pure"]),
-        other_before: words(&[
-            "pokemon", "pokémon", "let", "did", "it", "we", "you", "they", "i", "can", "could",
-            "should", "would", "will", "won't", "must", "might", "don't", "didn't", "no",
-        ]),
-        other_after: words(&[
-            "to",
-            "ahead",
-            "away",
-            "back",
-            "beyond",
-            "bankrupt",
-            "broke",
-            "brrr",
-            "brrrr",
-            "dark",
-            "down",
-            "east",
-            "extinct",
-            "far",
-            "free",
-            "global",
-            "green",
-            "home",
-            "into",
-            "live",
-            "mainstream",
-            "missing",
-            "north",
-            "nowhere",
-            "off",
-            "offline",
-            "out",
-            "private",
-            "public",
-            "rogue",
-            "silent",
-            "south",
-            "the",
-            "through",
-            "up",
-            "viral",
-            "west",
-            "wild",
-            "wrong",
-            "grandmaster",
-            "ai",
-        ]),
-        topic_after: words(&[
-            "api",
-            "app",
-            "apps",
-            "binary",
-            "code",
-            "compiler",
-            "developer",
-            "developers",
-            "lang",
-            "library",
-            "module",
-            "modules",
-            "package",
-            "packages",
-            "program",
-            "programs",
-            "runtime",
-            "sdk",
-            "server",
-            "service",
-            "toolchain",
-        ]),
+        topic_before: list("in, from, using, for, pure"),
+        other_before: list(
+            "pokemon, pokémon, let, did, it, we, you, they, i, can, could, should, \
+                would, will, won't, must, might, don't, didn't, no",
+        ),
+        other_after: list(
+            "to, ahead, away, back, beyond, bankrupt, broke, brrr, brrrr, dark, \
+                down, east, extinct, far, free, global, green, home, into, live, \
+                mainstream, missing, north, nowhere, off, offline, out, private, \
+                public, rogue, silent, south, the, through, up, viral, west, wild, \
+                wrong, grandmaster, ai",
+        ),
+        topic_after: list(
+            "api, app, apps, binary, code, compiler, developer, developers, lang, \
+                library, module, modules, package, packages, program, programs, \
+                runtime, sdk, server, service, toolchain",
+        ),
         otherwise: Otherwise::TopicIfCapitalized,
     }]
 }
@@ -219,45 +242,24 @@ fn rust() -> Vec<Sense> {
     vec![
         Sense {
             word: "rust".into(),
-            topic_before: words(&[]),
-            other_before: words(&["leaf", "prevent", "remove", "removing", "stem", "wheat"]),
-            other_after: words(&[
-                "belt", "bucket", "fungus", "movie", "proof", "removal", "remover", "shooting",
-                "stains",
-            ]),
-            topic_after: words(&[]),
+            topic_before: Vec::new(),
+            other_before: list("leaf, prevent, remove, removing, stem, wheat"),
+            other_after: list(
+                "belt, bucket, fungus, movie, proof, removal, remover, shooting, stains",
+            ),
+            topic_after: Vec::new(),
             otherwise: Otherwise::Topic,
         },
         Sense {
             word: "cargo".into(),
-            topic_before: words(&[]),
-            other_before: words(&[]),
-            other_after: words(&[]),
-            topic_after: words(&[
-                "audit",
-                "build",
-                "clippy",
-                "crate",
-                "crates",
-                "dist",
-                "doc",
-                "features",
-                "fmt",
-                "install",
-                "lock",
-                "mutants",
-                "nextest",
-                "plugin",
-                "publish",
-                "registry",
-                "run",
-                "semver",
-                "subcommand",
-                "test",
-                "toml",
-                "workspace",
-                "workspaces",
-            ]),
+            topic_before: Vec::new(),
+            other_before: Vec::new(),
+            other_after: Vec::new(),
+            topic_after: list(
+                "audit, build, clippy, crate, crates, dist, doc, features, fmt, install, \
+                lock, mutants, nextest, plugin, publish, registry, run, semver, \
+                subcommand, test, toml, workspace, workspaces",
+            ),
             otherwise: Otherwise::Other,
         },
     ]
@@ -267,51 +269,58 @@ fn javascript() -> Vec<Sense> {
     vec![
         Sense {
             word: "react".into(),
-            topic_before: words(&["from", "in", "using"]),
-            other_before: words(&[
-                "markets",
-                "investors",
-                "scientists",
-                "experts",
-                "people",
-                "users",
-            ]),
-            other_after: words(&["to", "after", "angrily", "badly", "quickly"]),
-            topic_after: words(&[
-                "app",
-                "apps",
-                "component",
-                "components",
-                "framework",
-                "hook",
-                "hooks",
-                "library",
-                "native",
-                "query",
-                "router",
-                "server",
-                "ui",
-            ]),
+            topic_before: list("from, in, using"),
+            other_before: list("markets, investors, scientists, experts, people, users"),
+            other_after: list("to, after, angrily, badly, quickly"),
+            topic_after: list(
+                "app, apps, component, components, framework, hook, hooks, library, \
+                native, query, router, server, ui",
+            ),
             otherwise: Otherwise::TopicIfCapitalized,
         },
         Sense {
             word: "angular".into(),
-            topic_before: words(&["in", "using"]),
-            other_before: words(&[]),
-            other_after: words(&[
-                "acceleration",
-                "diameter",
-                "displacement",
-                "distance",
-                "frequency",
-                "momentum",
-                "position",
-                "resolution",
-                "size",
-                "velocity",
-            ]),
-            topic_after: words(&["app", "apps", "component", "components", "framework"]),
+            topic_before: list("in, using"),
+            other_before: Vec::new(),
+            other_after: list(
+                "acceleration, diameter, displacement, distance, frequency, momentum, \
+                position, resolution, size, velocity",
+            ),
+            topic_after: list("app, apps, component, components, framework"),
             otherwise: Otherwise::TopicIfCapitalized,
+        },
+    ]
+}
+
+fn security() -> Vec<Sense> {
+    vec![Sense {
+        word: "security".into(),
+        other_before: list("social, national, homeland, food, border, energy, job, financial, un"),
+        other_after: list("council, guard, guards, deposit, deposits, forces"),
+        otherwise: Otherwise::Topic,
+        ..Sense::default()
+    }]
+}
+
+fn startups() -> Vec<Sense> {
+    let crimes_and_deaths = "arrested, charged, convicted, dead, died, dies, jailed, sentenced";
+    let founder = |word: &str| Sense {
+        word: word.into(),
+        other_after: list(crimes_and_deaths),
+        otherwise: Otherwise::Topic,
+        ..Sense::default()
+    };
+    let public = "campaign, federal, government, grant, military, nih, nsf, public, research, \
+                  school, science, state";
+    vec![
+        founder("founder"),
+        founder("founders"),
+        Sense {
+            word: "funding".into(),
+            other_before: list(public),
+            other_after: list("bill, cut, cuts, freeze"),
+            otherwise: Otherwise::Topic,
+            ..Sense::default()
         },
     ]
 }
@@ -321,116 +330,77 @@ fn built_in() -> Vec<TopicDef> {
         TopicDef {
             slug: "ai".into(),
             label: "AI / Machine Learning".into(),
-            keywords: words(&[
-                "ai",
-                "openai",
-                "genai",
-                "artificial intelligence",
-                "machine learning",
-                "ml",
-                "llm*",
-                "gpt*",
-                "chatgpt*",
-                "claude",
-            ]),
+            keywords: list(
+                "ai, openai, genai, artificial intelligence, machine learning, ml, llm*, \
+                gpt*, chatgpt*, claude",
+            ),
             ambiguous: Vec::new(),
         },
         TopicDef {
             slug: "rust".into(),
             label: "Rust".into(),
-            keywords: words(&["rustlang", "rustc", "rustup", "crates.io", "cargo.toml"]),
+            keywords: list("rustlang, rustc, rustup, crates.io, cargo.toml"),
             ambiguous: rust(),
         },
         TopicDef {
             slug: "python".into(),
             label: "Python".into(),
-            keywords: words(&["python*", "django", "fastapi", "flask"]),
+            keywords: list("python*, django, fastapi, flask"),
             ambiguous: Vec::new(),
         },
         TopicDef {
             slug: "javascript".into(),
             label: "JavaScript".into(),
-            keywords: words(&[
-                "javascript",
-                "typescript",
-                "node.js",
-                "nodejs",
-                "react.js",
-                "reactjs",
-                "react native",
-                "vue",
-                "vue.js",
-                "vuejs",
-                "angularjs",
-            ]),
+            keywords: list(
+                "javascript, typescript, node.js, nodejs, react.js, reactjs, \
+                react native, vue, vue.js, vuejs, angularjs",
+            ),
             ambiguous: javascript(),
         },
         TopicDef {
             slug: "golang".into(),
             label: "Go".into(),
-            keywords: words(&["golang", "go1.*"]),
+            keywords: list("golang, go1.*"),
             ambiguous: go(),
         },
         TopicDef {
             slug: "database".into(),
             label: "Databases".into(),
-            keywords: words(&["postgres*", "mysql", "sqlite*", "mongodb", "redis"]),
+            keywords: list("postgres*, mysql, sqlite*, mongodb, redis"),
             ambiguous: Vec::new(),
         },
         TopicDef {
             slug: "cloud".into(),
             label: "Cloud / Infrastructure".into(),
-            keywords: words(&["aws", "azure", "gcp", "kubernetes", "k8s", "docker*"]),
+            keywords: list("aws, azure, gcp, kubernetes, k8s, docker*"),
             ambiguous: Vec::new(),
         },
         TopicDef {
             slug: "security".into(),
             label: "Security".into(),
-            keywords: words(&[
-                "security",
-                "cybersecurity",
-                "infosec",
-                "vulnerability",
-                "vulnerabilities",
-                "cve-*",
-                "exploit*",
-                "breach*",
-            ]),
-            ambiguous: Vec::new(),
+            keywords: list(
+                "cybersecurity, infosec, vulnerability, vulnerabilities, cve-*, \
+                exploit*, breach*",
+            ),
+            ambiguous: security(),
         },
         TopicDef {
             slug: "startup".into(),
             label: "Startups".into(),
-            keywords: words(&[
-                "startup*",
-                "founder",
-                "founders",
-                "cofounder*",
-                "yc",
-                "y combinator",
-                "funding",
-                "series a",
-            ]),
-            ambiguous: Vec::new(),
+            keywords: list("startup*, cofounder*, yc, y combinator, series a"),
+            ambiguous: startups(),
         },
         TopicDef {
             slug: "open-source".into(),
             label: "Open Source".into(),
-            keywords: words(&[
-                "open source",
-                "open-source",
-                "opensource",
-                "github",
-                "gitlab",
-                "foss",
-            ]),
+            keywords: list("open source, open-source, opensource, github, gitlab, foss"),
             ambiguous: Vec::new(),
         },
     ]
 }
 
-fn words(words: &[&str]) -> Vec<String> {
-    words.iter().map(|&word| word.into()).collect()
+fn list(entries: &str) -> Vec<String> {
+    entries.split(", ").map(Into::into).collect()
 }
 
 fn mentions(text: &str, keyword: &str) -> bool {
@@ -552,6 +522,152 @@ mod tests {
             ("React, five years on", "javascript"),
         ] {
             assert_eq!(slugs(title, ""), [slug], "{title}");
+        }
+    }
+
+    /// Written out again, so that a word cannot be lost by accident.
+    #[test]
+    fn every_built_in_word_is_used() {
+        for (slug, phrases) in [
+            (
+                "golang",
+                "golang, go1.9, in go, from go, using go, for go, pure go, go api, go app, go \
+                 apps, go binary, go code, go compiler, go developer, go developers, go lang, \
+                 go library, go module, go modules, go package, go packages, go program, go \
+                 programs, go runtime, go sdk, go server, go service, go toolchain, Go",
+            ),
+            (
+                "rust",
+                "rustlang, rustc, rustup, crates.io, cargo.toml, cargo audit, cargo build, \
+                 cargo clippy, cargo crate, cargo crates, cargo dist, cargo doc, cargo \
+                 features, cargo fmt, cargo install, cargo lock, cargo mutants, cargo \
+                 nextest, cargo plugin, cargo publish, cargo registry, cargo run, cargo \
+                 semver, cargo subcommand, cargo test, cargo toml, cargo workspace, cargo \
+                 workspaces, rust",
+            ),
+            (
+                "javascript",
+                "javascript, typescript, node.js, nodejs, react.js, reactjs, react native, \
+                 vue, vue.js, vuejs, angularjs, from react, in react, using react, react app, \
+                 react apps, react component, react components, react framework, react hook, \
+                 react hooks, react library, react native, react query, react router, react \
+                 server, react ui, in angular, using angular, angular app, angular apps, \
+                 angular component, angular components, angular framework, React, Angular",
+            ),
+            (
+                "ai",
+                "ai, openai, genai, artificial intelligence, machine learning, ml, llm9, \
+                 gpt9, chatgpt9, claude",
+            ),
+            ("python", "python9, django, fastapi, flask"),
+            ("database", "postgres9, mysql, sqlite9, mongodb, redis"),
+            ("cloud", "aws, azure, gcp, kubernetes, k8s, docker9"),
+            (
+                "security",
+                "cybersecurity, infosec, vulnerability, vulnerabilities, cve-9, exploit9, \
+                 breach9, security",
+            ),
+            (
+                "startup",
+                "startup9, cofounder9, yc, y combinator, series a, founder, founders, funding",
+            ),
+            (
+                "open-source",
+                "open source, open-source, opensource, github, gitlab, foss",
+            ),
+        ] {
+            for phrase in phrases.split(", ") {
+                assert_eq!(slugs(phrase, ""), [slug], "{phrase}");
+            }
+        }
+        for (slug, phrases) in [
+            (
+                "golang",
+                "pokemon Go, pokémon Go, let Go, did Go, it Go, we Go, you Go, they Go, i Go, \
+                 can Go, could Go, should Go, would Go, will Go, won't Go, must Go, might Go, \
+                 don't Go, didn't Go, no Go, Go to, Go ahead, Go away, Go back, Go beyond, Go \
+                 bankrupt, Go broke, Go brrr, Go brrrr, Go dark, Go down, Go east, Go \
+                 extinct, Go far, Go free, Go global, Go green, Go home, Go into, Go live, Go \
+                 mainstream, Go missing, Go north, Go nowhere, Go off, Go offline, Go out, Go \
+                 private, Go public, Go rogue, Go silent, Go south, Go the, Go through, Go \
+                 up, Go viral, Go west, Go wild, Go wrong, Go grandmaster, Go ai",
+            ),
+            (
+                "rust",
+                "leaf Rust, prevent Rust, remove Rust, removing Rust, stem Rust, wheat Rust, \
+                 Rust belt, Rust bucket, Rust fungus, Rust movie, Rust proof, Rust removal, \
+                 Rust remover, Rust shooting, Rust stains, Cargo",
+            ),
+            (
+                "javascript",
+                "markets React, investors React, scientists React, experts React, people \
+                 React, users React, React to, React after, React angrily, React badly, React \
+                 quickly, Angular acceleration, Angular diameter, Angular displacement, \
+                 Angular distance, Angular frequency, Angular momentum, Angular position, \
+                 Angular resolution, Angular size, Angular velocity",
+            ),
+            (
+                "security",
+                "social security, national security, homeland security, food security, border \
+                 security, energy security, job security, financial security, un security, \
+                 security council, security guard, security guards, security deposit, \
+                 security deposits, security forces",
+            ),
+            (
+                "startup",
+                "founder arrested, founder charged, founder convicted, founder dead, founder \
+                 died, founder dies, founder jailed, founder sentenced, founders arrested, \
+                 founders charged, founders convicted, founders dead, founders died, founders \
+                 dies, founders jailed, founders sentenced, campaign funding, federal \
+                 funding, government funding, grant funding, military funding, nih funding, \
+                 nsf funding, public funding, research funding, school funding, science \
+                 funding, state funding, funding bill, funding cut, funding cuts, funding \
+                 freeze",
+            ),
+        ] {
+            for phrase in phrases.split(", ") {
+                assert!(!slugs(phrase, "").contains(&slug.into()), "{phrase}");
+            }
+        }
+    }
+
+    #[test]
+    fn built_in_topics_are_valid() {
+        for topic in built_in() {
+            assert_eq!(topic.validate(), Ok(()));
+        }
+    }
+
+    #[test]
+    fn the_title_and_the_text_are_separate_phrases() {
+        // Neither "Pokémon Go" nor "machine learning".
+        assert_eq!(slugs("Pokémon", "Go"), ["golang"]);
+        assert!(slugs("The sewing machine", "learning to sew").is_empty());
+        for title in [
+            "written in\nGo",
+            "Pokémon\nGo",
+            "“Go”",
+            "‘Go’",
+            "'Go'",
+            "\"Go\"",
+        ] {
+            assert_eq!(slugs(title, ""), ["golang"], "{title}");
+        }
+        assert!(slugs("‘Let Go’", "").is_empty());
+    }
+
+    #[test]
+    fn a_number_after_go_is_a_version_only_if_it_looks_like_one() {
+        for title in ["go 1.30", "go 1.30.2, released", "go 1.30."] {
+            assert_eq!(slugs(title, ""), ["golang"], "{title}");
+        }
+        for title in [
+            "Prices go 3.5% up",
+            "Tests go 1.5x faster",
+            "go 100 miles",
+            "go 1. Start",
+        ] {
+            assert!(slugs(title, "").is_empty(), "{title}");
         }
     }
 

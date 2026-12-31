@@ -58,10 +58,15 @@ cloud, security, startups and open source. Use `Topics` to add your own, or star
 from `Topics::empty()` to use only yours:
 
 ```rust
-use community_pulse::Topics;
+use community_pulse::{Baseline, Post, Topics};
 
 let topics = Topics::default().with("zig", "Zig", ["zig", "ziglang*"]);
+let posts = [Post {
+    title: "Zig 1.0".into(),
+    ..Post::default()
+}];
 let pulse = topics.compute(&posts, &Baseline::new());
+assert_eq!(pulse.topics[0].label, "Zig");
 ```
 
 Keywords match whole words in any case. A final `*` allows any ending. For a
