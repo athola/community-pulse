@@ -51,7 +51,7 @@ for topic in &pulse.topics {
 ```
 
 `Baseline` holds earlier mention counts by topic. Pass one to get
-`temporal_velocity`, the change since then.
+`trend`, the change since then.
 
 `compute` looks for ten topics: AI, Rust, Python, JavaScript, Go, databases,
 cloud, security, startups and open source. Use `Topics` to add your own, or start
@@ -76,7 +76,7 @@ The score combines five signals, so the most mentioned topic is not always first
 
 | Signal | Weight | Rewards |
 |--------|--------|---------|
-| Velocity | 25% | More mentions than the average topic |
+| Mention ratio | 25% | More mentions than the average topic |
 | Eigenvector centrality | 25% | Links to other important topics |
 | Betweenness centrality | 20% | Bridging separate groups of topics |
 | PageRank | 15% | Authority in the topic graph |

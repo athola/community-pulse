@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-/// Earlier mention counts by topic slug, used for temporal velocity.
+/// Earlier mention counts by topic slug, used for trends.
 pub type Baseline = HashMap<String, u32>;
 
 /// A post from any community, reduced to what the analysis needs.
@@ -52,9 +52,10 @@ pub struct Topic {
     /// Combined score from 0 to 1.
     pub pulse_score: f64,
     /// Mentions relative to the average topic of the batch, which has 1.
-    pub velocity: f64,
-    /// Mentions relative to this topic's own baseline, if there is one.
-    pub temporal_velocity: Option<f64>,
+    pub mention_ratio: f64,
+    /// Mentions relative to the topic's earlier count. 2 if that was 0 or missing,
+    /// and `None` if there are no earlier counts at all.
+    pub trend: Option<f64>,
     /// Eigenvector centrality in the co-occurrence graph.
     pub centrality: f64,
     pub mention_count: u32,
@@ -80,8 +81,8 @@ pub struct Edge {
 #[non_exhaustive]
 pub struct Cluster {
     pub topics: Vec<String>,
-    /// Mean velocity of the member topics.
-    pub velocity: f64,
+    /// Mean `mention_ratio` of the member topics.
+    pub mention_ratio: f64,
 }
 
 /// The result of analysing one batch of posts.

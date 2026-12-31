@@ -13,7 +13,7 @@ The project is now a Rust library with a Rust server and a Leptos demo.
 
 ### Added
 - `community-pulse` library crate. Its graph measures match the Python version.
-  Scores differ through the velocity and topic matching changes below.
+  Scores differ through the mention ratio and topic matching changes below.
 - Graph view on phones, by touch or keyboard.
 - `clusters` in `/pulse/graph` are now connected groups of topics. They used to
   be the top three topics.
@@ -31,9 +31,11 @@ The project is now a Rust library with a Rust server and a Leptos demo.
   after 10 minutes without visitors.
 - A refresh takes 2 requests, not 101: stories come from the Hacker News search
   API in one batch.
-- Velocity compares a topic with the average topic. It was divided by posts per
-  topic, so posts about no known topic lowered it.
-- `temporal_velocity` is 2 for a topic that the baseline does not mention. It was
+- `velocity` is now `mention_ratio`, `temporal_velocity` is `trend`, and a
+  cluster's `collective_velocity` is `mention_ratio`.
+- `mention_ratio` compares a topic with the average topic. It was divided by posts
+  per topic, so posts about no known topic lowered it.
+- `trend` is 2 for a topic that the baseline does not mention. It was
   empty before.
 - Trends compare with counts from up to a day ago, and are empty until there is an
   hour of history. They used to start again each time the single baseline was

@@ -1,7 +1,7 @@
 //! Detects emerging topics in community posts.
 //!
 //! [`compute`] takes posts from any source and ranks the topics they mention by
-//! a weighted blend of popularity, graph centrality and author diversity. The
+//! a weighted blend of mentions, graph centrality and author diversity. The
 //! crate does no I/O, so it runs the same on a server and in the browser.
 //!
 //! It looks for ten technology topics, such as Rust, databases and security,

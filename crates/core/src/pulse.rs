@@ -9,15 +9,15 @@ use crate::model::{
 };
 use crate::topics::{TopicDef, Topics};
 
-/// Velocity at which its share of the score is maxed out.
-const VELOCITY_CAP: f64 = 3.0;
-/// Temporal velocity of a topic whose baseline had no mentions.
-const EMERGING_VELOCITY: f64 = 2.0;
+/// Mention ratio at which its share of the score is maxed out.
+const MENTION_RATIO_CAP: f64 = 3.0;
+/// Trend of a topic whose baseline had no mentions.
+const EMERGING_TREND: f64 = 2.0;
 const SAMPLES_PER_TOPIC: usize = 3;
 const MIN_CLUSTER_SIZE: usize = 3;
 
 const SIGNIFICANT_RANK_CHANGE: i64 = 2;
-const HIGH_VELOCITY: f64 = 1.5;
+const HIGH_MENTION_RATIO: f64 = 1.5;
 const HIGH_CENTRALITY: f64 = 0.3;
 const MANY_AUTHORS: u32 = 5;
 
@@ -85,7 +85,7 @@ pub(crate) fn compute(topics: &Topics, posts: &[Post], baseline: &Baseline) -> P
         .map(|(i, m)| {
             let on_graph = |scores: &[f64]| node_of.get(&i).map_or(0.0, |&node| scores[node]);
             let mention_count = m.posts.len() as u32;
-            let velocity = f64::from(mention_count) / average_mentions;
+            let mention_ratio = f64::from(mention_count) / average_mentions;
             let centrality = on_graph(&eigenvector);
             let mut by_score = m.posts.clone();
             by_score.sort_by_key(|p| Reverse(p.score));
@@ -93,17 +93,17 @@ pub(crate) fn compute(topics: &Topics, posts: &[Post], baseline: &Baseline) -> P
                 slug: m.topic.slug.clone(),
                 label: m.topic.label.clone(),
                 pulse_score: pulse_score(
-                    velocity,
+                    mention_ratio,
                     centrality,
                     on_graph(&betweenness),
                     on_graph(&pagerank),
                     m.authors.len() as f64 / max_authors as f64,
                 ),
-                velocity,
+                mention_ratio,
                 // A baseline lists only the topics it saw, so a missing one had 0.
-                temporal_velocity: (!baseline.is_empty()).then(|| {
+                trend: (!baseline.is_empty()).then(|| {
                     let previous = baseline.get(&m.topic.slug).copied().unwrap_or(0);
-                    temporal_velocity(mention_count, previous)
+                    trend(mention_count, previous)
                 }),
                 centrality,
                 mention_count,
@@ -153,9 +153,9 @@ pub(crate) fn compute(topics: &Topics, posts: &[Post], baseline: &Baseline) -> P
 /// Combines the five signals into a score from 0 to 1, rounded to 4 decimals.
 ///
 /// Every input is clamped to its valid range. All are fractions of 1 except
-/// `velocity`, which counts in full from 3 up.
+/// `mention_ratio`, which counts in full from 3 up.
 fn pulse_score(
-    velocity: f64,
+    mention_ratio: f64,
     eigenvector: f64,
     betweenness: f64,
     pagerank: f64,
@@ -163,7 +163,7 @@ fn pulse_score(
 ) -> f64 {
     // NaN fails the comparison, so it counts as 0.
     let unit = |x: f64| if x > 0.0 { x.min(1.0) } else { 0.0 };
-    let score = 0.25 * unit(velocity / VELOCITY_CAP)
+    let score = 0.25 * unit(mention_ratio / MENTION_RATIO_CAP)
         + 0.25 * unit(eigenvector)
         + 0.20 * unit(betweenness)
         + 0.15 * unit(pagerank)
@@ -171,9 +171,9 @@ fn pulse_score(
     (score * 1e4).round() / 1e4
 }
 
-fn temporal_velocity(current: u32, previous: u32) -> f64 {
+fn trend(current: u32, previous: u32) -> f64 {
     if previous == 0 {
-        EMERGING_VELOCITY
+        EMERGING_TREND
     } else {
         f64::from(current) / f64::from(previous)
     }
@@ -188,7 +188,8 @@ fn clusters(graph: &Graph, node_of: &HashMap<usize, usize>, topics: &[Topic]) ->
         .map(|nodes| {
             let members = nodes.iter().map(|n| topic_of[n]);
             Cluster {
-                velocity: members.clone().map(|t| t.velocity).sum::<f64>() / nodes.len() as f64,
+                mention_ratio: members.clone().map(|t| t.mention_ratio).sum::<f64>()
+                    / nodes.len() as f64,
                 topics: members.map(|t| t.slug.clone()).collect(),
             }
         })
@@ -226,8 +227,8 @@ fn rank_change(topic: &Topic) -> Option<RankChange> {
     let mut reasons = Vec::new();
     // Strong signals explain a gain. They never explain a loss.
     let gained = change > 0;
-    if gained && topic.velocity > HIGH_VELOCITY {
-        reasons.push(format!("high velocity ({:.1}x)", topic.velocity));
+    if gained && topic.mention_ratio > HIGH_MENTION_RATIO {
+        reasons.push(format!("high mention ratio ({:.1}x)", topic.mention_ratio));
     }
     if gained && topic.centrality > HIGH_CENTRALITY {
         reasons.push(format!("high centrality ({:.2})", topic.centrality));
@@ -316,7 +317,7 @@ mod tests {
     #[test]
     fn a_topic_missing_from_the_baseline_is_emerging() {
         let trend = |baseline: &Baseline| {
-            compute(&posts(&["Rust news", "Rust again"]), baseline).topics[0].temporal_velocity
+            compute(&posts(&["Rust news", "Rust again"]), baseline).topics[0].trend
         };
         assert_eq!(trend(&Baseline::new()), None);
         assert_eq!(trend(&Baseline::from([("python".into(), 4)])), Some(2.0));
@@ -350,22 +351,22 @@ mod tests {
     }
 
     #[test]
-    fn velocity_compares_with_the_average_topic() {
+    fn mention_ratio_compares_with_the_average_topic() {
         let mut titles = vec!["Gardening notes"; 80];
         titles.extend(["Rust news", "Rust news", "Rust news", "Python news"]);
         let pulse = compute(&posts(&titles), &Baseline::new());
-        let velocities: Vec<_> = pulse.topics.iter().map(|t| t.velocity).collect();
-        assert_eq!(velocities, [1.5, 0.5]);
+        let ratios: Vec<_> = pulse.topics.iter().map(|t| t.mention_ratio).collect();
+        assert_eq!(ratios, [1.5, 0.5]);
     }
 
     #[test]
-    fn cluster_velocity_is_the_mean_of_its_topics() {
+    fn cluster_mention_ratio_is_the_mean_of_its_topics() {
         let pulse = compute(
             &posts(&["Rust and Python", "Python on Kubernetes", "Python"]),
             &Baseline::new(),
         );
         // Every topic is a member, so the mean is 1 by definition.
-        assert!((pulse.clusters[0].velocity - 1.0).abs() < 1e-9);
+        assert!((pulse.clusters[0].mention_ratio - 1.0).abs() < 1e-9);
     }
 
     #[test]
@@ -389,8 +390,8 @@ mod tests {
             slug: slug.into(),
             label: slug.into(),
             pulse_score: 0.5,
-            velocity: 1.0,
-            temporal_velocity: None,
+            mention_ratio: 1.0,
+            trend: None,
             centrality,
             mention_count: 1,
             unique_authors: 1,
@@ -420,16 +421,16 @@ mod tests {
 
         // All strengths are given, each only above its threshold.
         let mut strong = topic("a", 1, 3, 0.7);
-        strong.velocity = 2.5;
+        strong.mention_ratio = 2.5;
         strong.unique_authors = MANY_AUTHORS + 1;
         let mut at_threshold = topic("b", 1, 3, HIGH_CENTRALITY);
-        at_threshold.velocity = HIGH_VELOCITY;
+        at_threshold.mention_ratio = HIGH_MENTION_RATIO;
         at_threshold.unique_authors = MANY_AUTHORS;
         let comparison = compare_rankings(&[strong, at_threshold]);
         assert_eq!(
             comparison.differences[0].reasons,
             [
-                "high velocity (2.5x)".to_string(),
+                "high mention ratio (2.5x)".to_string(),
                 "high centrality (0.70)".to_string(),
                 format!("diverse authors ({})", MANY_AUTHORS + 1),
             ]

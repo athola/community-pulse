@@ -1,7 +1,7 @@
 //! Holds the Rust port to output recorded from the original Python service.
 //!
-//! Velocity differs on purpose. Python divided mentions by posts per topic, so
-//! posts about no topic lowered every velocity.
+//! The mention ratio, which Python called velocity, differs on purpose. Python
+//! divided mentions by posts per topic, so posts about no topic lowered it.
 
 use std::collections::BTreeMap;
 
@@ -56,13 +56,13 @@ fn matches_python_reference() {
             let got = pulse.topics.iter().find(|t| t.slug == want.slug);
             let got = got.unwrap_or_else(|| panic!("{at}: missing"));
             assert_eq!(got.label, want.label, "{at}: label");
-            // All but the velocity term must agree, within rounding.
-            let others = |score: f64, velocity: f64| score - 0.25 * (velocity / 3.0).min(1.0);
-            let got_others = others(got.pulse_score, got.velocity);
+            // All but the mention ratio's term must agree, within rounding.
+            let others = |score: f64, ratio: f64| score - 0.25 * (ratio / 3.0).min(1.0);
+            let got_others = others(got.pulse_score, got.mention_ratio);
             let want_others = others(want.pulse_score, want.velocity);
             assert!(
                 (got_others - want_others).abs() < 1.01e-4,
-                "{at}: score without velocity {got_others} != {want_others}"
+                "{at}: score without mention ratio {got_others} != {want_others}"
             );
             assert!(
                 close(got.centrality, want.centrality),
@@ -73,9 +73,9 @@ fn matches_python_reference() {
             // Python left this empty for topics missing from the baseline.
             let emerging = (!case.previous.is_empty()).then_some(2.0);
             assert_eq!(
-                got.temporal_velocity,
+                got.trend,
                 want.temporal_velocity.or(emerging),
-                "{at}: temporal velocity"
+                "{at}: trend"
             );
             assert_eq!(got.mention_count, want.mention_count, "{at}: mentions");
             assert_eq!(got.unique_authors, want.unique_authors, "{at}: authors");

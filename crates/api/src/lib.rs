@@ -11,7 +11,7 @@ pub struct PulseResponse {
     /// Topics matching the filter, before pagination.
     pub total_count: usize,
     pub captured_at: Timestamp,
-    /// Time of the earlier counts behind `temporal_velocity`, if there are any.
+    /// Time of the earlier counts behind `trend`, if there are any.
     pub trend_since: Option<Timestamp>,
     /// Set when the data is older than it should be.
     pub warning: Option<String>,
@@ -26,7 +26,7 @@ pub struct GraphResponse {
     /// Groups formed by all edges, including any left out of `edges`.
     pub clusters: Vec<Cluster>,
     pub captured_at: Timestamp,
-    /// Time of the earlier counts behind `temporal_velocity`, if there are any.
+    /// Time of the earlier counts behind `trend`, if there are any.
     pub trend_since: Option<Timestamp>,
     /// Set when the data is older than it should be.
     pub warning: Option<String>,

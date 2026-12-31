@@ -19,8 +19,8 @@ const TAP_RADIUS: f64 = 23.0;
 const HALF_LETTER: f64 = 3.7;
 const HIGH_CENTRALITY: f64 = 0.5;
 
-const POPULAR: f64 = 1.3;
-const VERY_POPULAR: f64 = 1.8;
+const ABOVE_AVERAGE: f64 = 1.3;
+const FAR_ABOVE_AVERAGE: f64 = 1.8;
 
 #[component]
 pub fn TopicGraph(
@@ -101,7 +101,7 @@ pub fn TopicGraph(
                         <circle class="tap" r=TAP_RADIUS.max(radius) />
                         {(topic.centrality > HIGH_CENTRALITY)
                             .then(|| view! { <circle class="ring" r=radius + 5.0 /> })}
-                        <path d=shape(topic.velocity, radius) />
+                        <path d=shape(topic.mention_ratio, radius) />
                         <text x=label_x y=radius + 18.0>{topic.label}</text>
                     </g>
                 }
@@ -147,11 +147,11 @@ fn label_shift(x: f64, label: &str, width: f64) -> f64 {
 /// Kept apart from the graph, so that a refresh does not close it.
 #[component]
 pub fn Legend() -> impl IntoView {
-    let symbol = |class: &'static str, velocity: f64, text: &'static str| {
+    let symbol = |class: &'static str, mention_ratio: f64, text: &'static str| {
         view! {
             <li>
                 <svg viewBox="-10 -10 20 20" class=format!("node {class}") aria-hidden="true">
-                    <path d=shape(velocity, 8.0) />
+                    <path d=shape(mention_ratio, 8.0) />
                 </svg>
                 {text}
             </li>
@@ -185,11 +185,11 @@ fn heat(pulse_score: f64) -> &'static str {
     }
 }
 
-/// SVG path for a node: a circle, or a diamond or hexagon if it is popular.
-fn shape(velocity: f64, radius: f64) -> String {
-    let sides = match velocity {
-        v if v > VERY_POPULAR => 6,
-        v if v > POPULAR => 4,
+/// SVG path for a node: a circle, or a diamond or hexagon if it has many mentions.
+fn shape(mention_ratio: f64, radius: f64) -> String {
+    let sides = match mention_ratio {
+        v if v > FAR_ABOVE_AVERAGE => 6,
+        v if v > ABOVE_AVERAGE => 4,
         _ => {
             return format!(
                 "M{r} 0A{r} {r} 0 1 1 -{r} 0A{r} {r} 0 1 1 {r} 0Z",
@@ -229,13 +229,13 @@ mod tests {
     }
 
     #[test]
-    fn popular_topics_get_corners() {
+    fn topics_with_many_mentions_get_corners() {
         assert!(shape(1.0, 8.0).contains('A'));
         assert_eq!(shape(1.5, 8.0).matches('L').count(), 3);
         assert_eq!(shape(2.0, 8.0).matches('L').count(), 5);
         // The legend says "over", so the limit itself does not count.
-        assert_eq!(shape(POPULAR, 8.0), shape(1.0, 8.0));
-        assert_eq!(shape(VERY_POPULAR, 8.0), shape(1.5, 8.0));
+        assert_eq!(shape(ABOVE_AVERAGE, 8.0), shape(1.0, 8.0));
+        assert_eq!(shape(FAR_ABOVE_AVERAGE, 8.0), shape(1.5, 8.0));
     }
 
     #[test]

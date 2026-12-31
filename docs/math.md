@@ -5,7 +5,7 @@ How [`crates/core`](../crates/core/src) turns posts into a ranking.
 ## Pulse score
 
 ```
-score = 0.25 * min(velocity / 3, 1)
+score = 0.25 * min(mention_ratio / 3, 1)
       + 0.25 * eigenvector
       + 0.20 * betweenness
       + 0.15 * pagerank
@@ -15,18 +15,18 @@ score = 0.25 * min(velocity / 3, 1)
 Each term is clamped to [0, 1], so the score is too. It is rounded to 4
 decimals. Topics with equal scores keep the order in which they first appear.
 
-## Velocity
+## Mention ratio and trend
 
 ```
-velocity = topic_mentions / (all_mentions / topics)
+mention_ratio = topic_mentions / (all_mentions / topics)
 ```
 
-This compares a topic with the average topic in the same batch. It is relative
-popularity, not growth over time. Posts that name no topic do not count, and a
-post that names two counts for both. The cap at 3 stops one dominant topic from
-filling the score on volume alone.
+This compares a topic with the average topic in the same batch: at 2, it has
+twice as many mentions. It is not growth over time. Posts that name no topic do
+not count, and a post that names two counts for both. The cap at 3 stops one
+dominant topic from filling the score on volume alone.
 
-`temporal_velocity` is growth over time: current mentions divided by the
+`trend` is growth over time: current mentions divided by the
 baseline's. It is reported but does not affect the score. A topic that the
 baseline does not mention gets 2. Without a baseline there is no value.
 

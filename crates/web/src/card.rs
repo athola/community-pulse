@@ -18,9 +18,9 @@ pub fn TopicCard(
     let since = since.map_or("trend".into(), |at| {
         format!("since {} UTC", at.strftime("%-d %b, %H:%M"))
     });
-    let (popularity, popularity_class) = change(topic.velocity);
+    let (ratio, ratio_class) = change(topic.mention_ratio);
     let (trend, trend_class) = topic
-        .temporal_velocity
+        .trend
         .map_or(("No history yet".into(), "flat"), change);
     let people = match topic.unique_authors {
         1 => "1 person posting".to_string(),
@@ -42,7 +42,7 @@ pub fn TopicCard(
                 </div>
                 <div>
                     <dt>"vs. average topic"</dt>
-                    <dd class=popularity_class>{popularity}</dd>
+                    <dd class=ratio_class>{ratio}</dd>
                 </div>
             </dl>
             <ul>

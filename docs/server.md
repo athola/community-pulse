@@ -19,9 +19,9 @@ visitors. Requests wait for a fetch, usually a second or two, only after a start
 or such a pause. If Hacker News is down, the last result is served with a
 `warning`, or `503` if there is none yet.
 
-Replies hold `captured_at`, the time of the fetch. `temporal_velocity` compares a
-topic's mentions with counts from up to about a day earlier, and `trend_since` is
-the time of those counts. `temporal_velocity` and `trend_since` are `null` until
+Replies hold `captured_at`, the time of the fetch. `trend` compares a topic's
+mentions with counts from up to about a day earlier, and `trend_since` is the time
+of those counts. `trend` and `trend_since` are `null` until
 the server has an hour of history.
 
 Each client may make 120 requests to the `/pulse` endpoints in any minute: 60 at

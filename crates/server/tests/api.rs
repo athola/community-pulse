@@ -217,7 +217,7 @@ async fn current_ranks_live_stories_and_skips_the_rest() {
     assert_eq!(body.warning, None);
     let python = &body.topics[0];
     assert_eq!((python.mention_count, python.unique_authors), (3, 3));
-    assert_eq!(python.temporal_velocity, None);
+    assert_eq!(python.trend, None);
     assert_eq!(python.sample_posts[0].id, "3");
     assert_eq!(
         python.sample_posts[0].url,
@@ -267,9 +267,45 @@ async fn compare_lists_both_rankings() {
     assert_eq!(body.warning, None);
     let current: PulseResponse = app.json("/pulse/current").await;
     assert_eq!(body.captured_at, current.captured_at);
-    // The ranking fields stay at the top level of the reply.
-    let raw: Value = app.json("/pulse/compare").await;
-    assert!(raw["pulse_ranking"].is_array());
+}
+
+/// Other programs read these names, so changing one is a breaking change.
+#[tokio::test]
+async fn replies_keep_their_field_names() {
+    let names = |value: &Value| {
+        let fields = value.as_object().unwrap().keys().cloned();
+        fields.collect::<Vec<_>>().join(" ")
+    };
+    let app = TestApp::start().await;
+    let current: Value = app.json("/pulse/current").await;
+    assert_eq!(
+        names(&current),
+        "captured_at topics total_count trend_since warning"
+    );
+    let topic = &current["topics"][0];
+    assert_eq!(
+        names(topic),
+        "centrality label mention_count mention_rank mention_ratio pulse_rank pulse_score \
+         sample_posts slug trend unique_authors"
+    );
+    assert_eq!(
+        names(&topic["sample_posts"][0]),
+        "comment_count id score title url"
+    );
+
+    let graph: Value = app.json("/pulse/graph?min_edge_weight=1").await;
+    assert_eq!(
+        names(&graph),
+        "captured_at clusters edges nodes trend_since warning"
+    );
+    assert_eq!(names(&graph["edges"][0]), "shared_posts source target");
+    assert_eq!(names(&graph["clusters"][0]), "mention_ratio topics");
+
+    let compare: Value = app.json("/pulse/compare").await;
+    assert_eq!(
+        names(&compare),
+        "captured_at differences hypothesis_supported mention_ranking pulse_ranking warning"
+    );
 }
 
 #[tokio::test]
@@ -280,7 +316,7 @@ async fn trends_are_measured_against_the_saved_baseline() {
     std::fs::write(dir.path().join("baseline.json"), saved.to_string()).unwrap();
     let app = TestApp::start_in(dir, FakeHn::default(), Schedule::default(), 1_000).await;
     let body: PulseResponse = app.json("/pulse/current").await;
-    let trends: Vec<_> = body.topics.iter().map(|t| t.temporal_velocity).collect();
+    let trends: Vec<_> = body.topics.iter().map(|t| t.trend).collect();
     assert_eq!(trends, [Some(1.5), Some(2.0), Some(2.0)]);
     assert_eq!(body.trend_since, Some(since));
     let graph: GraphResponse = app.json("/pulse/graph").await;
@@ -295,7 +331,7 @@ async fn there_are_no_trends_until_there_is_enough_history() {
         .current_where(|p| p.captured_at != first.captured_at)
         .await;
     assert_eq!(later.trend_since, None);
-    assert!(later.topics.iter().all(|t| t.temporal_velocity.is_none()));
+    assert!(later.topics.iter().all(|t| t.trend.is_none()));
 }
 
 #[tokio::test]
