@@ -71,7 +71,8 @@ smoke: ## Check the server's API against the real Hacker News
 	kill -0 $$server || { cat target/smoke/log; exit 1; }
 
 check-server: # Check that the server at URL is healthy and has all files of the web demo
-	@curl -fsS --retry 20 --retry-delay 1 --retry-all-errors -o /dev/null $(URL)/health
+	@curl -fsS --connect-timeout 2 --retry 20 --retry-delay 1 --retry-all-errors \
+		-o /dev/null $(URL)/health
 	@files=$$(curl -fsS $(URL)/ | grep -oE '[a-z-]+-[0-9a-f]+(_bg)?\.(js|wasm|css)' | sort -u); \
 	[[ $$files == *.wasm* && $$files == *.js* && $$files == *.css* ]]; \
 	for file in $$files; do \
