@@ -69,13 +69,16 @@ jobs:
           version=$(cargo metadata --no-deps --format-version 1 |
             jq -er '.packages[] | select(.name == "community-pulse") | .version')
           tag="v$version"
-          if git rev-parse --verify --quiet "refs/tags/$tag"; then
-            echo "$tag exists already"
+          if gh release view "$tag" >/dev/null; then
+            echo "$tag is released already"
             exit 0
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -a "$tag" -m "Release $tag"
-          git push origin "$tag"
+          # The tag exists without a release if the release workflow failed.
+          if ! git rev-parse --verify --quiet "refs/tags/$tag"; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git tag -a "$tag" -m "Release $tag"
+            git push origin "$tag"
+          fi
           # Tags pushed by a workflow do not start other workflows.
           gh workflow run release.yml --ref "$tag"
