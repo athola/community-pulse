@@ -167,6 +167,8 @@ mod tests {
 
     #[test]
     fn topics_stay_tappable_on_a_phone() {
+        // Shrunk to a screen of 360 px, less the padding of the page.
+        assert!(MIN_GAP * (360.0 - 32.0) / PHONE.0 >= 44.0);
         for count in 2..=20 {
             let pairs: Vec<_> = (0..count)
                 .flat_map(|a| (a + 1..count).map(move |b| (a, b)))

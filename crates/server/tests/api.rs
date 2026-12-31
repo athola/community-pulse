@@ -444,7 +444,8 @@ async fn a_failed_fetch_tells_why() {
         ),
     ] {
         let source = start_hacker_news(Arc::new(hn), Duration::from_secs(2)).await;
-        let error = source.top_stories(100).await.unwrap_err();
+        let result = tokio::time::timeout(Duration::from_secs(10), source.top_stories(100)).await;
+        let error = result.expect("no time limit").unwrap_err();
         assert_eq!(error.failure, failure, "{error}");
     }
 }

@@ -37,12 +37,7 @@ pub fn TopicCard(
         format!("Since {} UTC", at.strftime("%-d %b, %H:%M"))
     });
     let (ratio, ratio_class) = change(topic.mention_ratio);
-    let (trend, trend_class) = match (topic.trend, topic.earlier_mentions) {
-        // Its trend is 2, but it did not double.
-        (Some(_), Some(0)) => ("New".into(), "up"),
-        (Some(trend), _) => change(trend),
-        (None, _) => ("No history yet".into(), "flat"),
-    };
+    let (trend, trend_class) = describe_trend(topic.trend, topic.earlier_mentions);
     let people = count(topic.unique_authors.into(), "person", "people");
     let links: Vec<_> = links
         .iter()
@@ -116,6 +111,15 @@ fn change(ratio: f64) -> (String, &'static str) {
     }
 }
 
+fn describe_trend(trend: Option<f64>, earlier_mentions: Option<u32>) -> (String, &'static str) {
+    match (trend, earlier_mentions) {
+        // Its trend is 2, but it did not double.
+        (Some(_), Some(0)) => ("New".into(), "up"),
+        (Some(trend), _) => change(trend),
+        (None, _) => ("No history yet".into(), "flat"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -149,5 +153,8 @@ mod tests {
         assert_eq!(change(1.04), ("Same".into(), "flat"));
         assert_eq!(change(0.96), ("Same".into(), "flat"));
         assert_eq!(percent(0.5684), "57");
+        assert_eq!(describe_trend(Some(2.0), Some(0)), ("New".into(), "up"));
+        assert_eq!(describe_trend(Some(2.0), Some(3)).0, "▲ 100%");
+        assert_eq!(describe_trend(None, None).0, "No history yet");
     }
 }
